@@ -88,5 +88,64 @@ ALLERGENE = {"pasta":"glutine","pane":"glutine","farina":"glutine","latte":"latt
 SICURE = {("pasta","senza glutine"),("pane","senza glutine"),("farina","di riso"),
           ("latte","senza lattosio"),("latte","di riso"),("burro","senza lattosio"),("burro","vegetale")}
 
+EXTRA_ALLERGENE = {("pasta", "fresca all'uovo"): "uova"}
+
 def allergeni(dosi: dict, scelte: dict[str, str]) -> set[str]:
-    return {ALLERGENE[i] for i in dosi if i in ALLERGENE and (i, scelte.get(i)) not in SICURE}
+    out = {ALLERGENE[i] for i in dosi if i in ALLERGENE and (i, scelte.get(i)) not in SICURE}
+    out.update(a for i in dosi if (a := EXTRA_ALLERGENE.get((i, scelte.get(i)))))
+    return out
+
+
+def pulisci_sessioni_scadute(giorni: int = 30) -> int:
+    """Rimuove i dati di sessione inattivi da più di `giorni` giorni (RNF-9)."""
+    try:
+        with closing(sqlite3.connect(DB)) as c, c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS sessioni (sid TEXT PRIMARY KEY, dati TEXT, ultimo_accesso TEXT)"
+            )
+            cur = c.execute(
+                "DELETE FROM sessioni WHERE julianday('now') - julianday(ultimo_accesso) > ?",
+                (giorni,),
+            )
+            return cur.rowcount
+    except sqlite3.Error:
+        return 0
+
+
+def distanza_negozio_m(nome: str, cap: str = "70125") -> int | None:
+    """Ritorna la distanza in metri dal CAP (UC5), con fallback su NEGOZI."""
+    base = NEGOZI.get(nome)
+    if not base:
+        return None
+    try:
+        import math
+        import requests
+
+        hdr = {"User-Agent": "PolibaGroceryAssistant/1.0"}
+        r1 = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": f"{cap}, Bari, Italy", "format": "json", "limit": 1},
+            headers=hdr,
+            timeout=3,
+        ).json()
+        r2 = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": f"{base['indirizzo']}, Bari, Italy", "format": "json", "limit": 1},
+            headers=hdr,
+            timeout=3,
+        ).json()
+        if r1 and r2:
+            lat1, lon1 = float(r1[0]["lat"]), float(r1[0]["lon"])
+            lat2, lon2 = float(r2[0]["lat"]), float(r2[0]["lon"])
+            d_lat = math.radians(lat2 - lat1)
+            d_lon = math.radians(lon2 - lon1)
+            a = (
+                math.sin(d_lat / 2) ** 2
+                + math.cos(math.radians(lat1))
+                * math.cos(math.radians(lat2))
+                * math.sin(d_lon / 2) ** 2
+            )
+            return int(round(2 * 6371000 * math.asin(math.sqrt(a))))
+    except Exception:
+        pass
+    return base["distanza_m"]

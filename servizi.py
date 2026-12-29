@@ -2,7 +2,6 @@
 import json
 import requests
 import streamlit as st
-from database import NEGOZI
 try:
     from google import genai
     from google.genai import types
@@ -33,9 +32,8 @@ def query_google_shopping(prodotto: str, serpapi_key: str) -> list[dict]:
 
 def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str], solo_veg: bool,
                       allergeni_evitati: list[str], tempo_max: int, vegana: bool = False) -> dict:
-    """Chiama Google Gemini (gemini-3.8-flash) per generare una ricetta da prompt libero."""
+    """Chiama Google Gemini (gemini-3.5-flash) per generare una ricetta da prompt libero."""
     client = genai.Client(api_key=gemini_key)
-
     prompt = f"""
     Sei uno chef assistente per gli studenti del Politecnico di Bari.
     Richiesta dell'utente: "{richiesta_utente}"
@@ -46,7 +44,7 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
        Non includere acqua, sale o pepe nella lista ingredienti.
     2. Tempo massimo di preparazione: {tempo_max} minuti.
     3. Solo vegetariana: {"Sì" if solo_veg else "No"}.
-    Solo vegana: {"Sì" if vegana else "No"}.
+       Solo vegana: {"Sì" if vegana else "No"}.
     4. Allergeni da evitare assolutamente: {allergeni_evitati if allergeni_evitati else "nessuno"}.
     5. Ingredienti già presenti in dispensa (cerca di sfruttarli): {list(dispensa)}.
 
@@ -62,7 +60,7 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
     """
 
     risposta = client.models.generate_content(
-        model="gemini-3.8-flash",
+        model="gemini-3.5-flash",
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",

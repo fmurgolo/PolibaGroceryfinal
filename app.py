@@ -34,6 +34,9 @@ def segreto(n: str, d: str = "") -> str:
     except (FileNotFoundError, KeyError): return d
 
 RICETTE, INFO = db.carica(), db.INFO
+if not S.get("_pulizia_rnf9"):
+    db.pulisci_sessioni_scadute(30)
+    S._pulizia_rnf9 = True
 scelte_var = {i: S.setdefault(f"p_var_{i}", v[0]) for i, v in db.VARIANTI.items()}
 chiave = S.get("p_serp") or segreto("SERPAPI_KEY")
 
@@ -75,7 +78,9 @@ if 1 <= page <= 5: st.progress(page / 5, text=f"Passo {page} di 5 · {PAGINE[pag
 
 w = [S.p_w1, S.p_w2, S.p_w3]; pesi = [x / (sum(w) or 1) for x in w]
 dispensa = set(S.p_disp)
-
+def link_sicuro(url: str) -> str:
+    u = (url or "").strip()
+    return u if u.startswith(("https://", "http://")) else "#"
 def dosi_di(nomi: list[str]) -> dict[str, float]:
     dosi = {}
     for n in nomi:
@@ -83,9 +88,18 @@ def dosi_di(nomi: list[str]) -> dict[str, float]:
             if i not in dispensa: dosi[i] = dosi.get(i, 0) + q * S.p_porz
     return dosi
 
+def distanza_m(n: str) -> int | None:
+    if n not in db.NEGOZI:
+        return None
+    cache = S.setdefault("_dist_cache", {})
+    chiave_d = (n, S.cap)
+    if chiave_d not in cache:
+        cache[chiave_d] = db.distanza_negozio_m(n, S.cap)
+    return cache[chiave_d]
+
 def entro_raggio(n: str) -> bool:
-    d = db.NEGOZI.get(n)
-    return d is None or d["distanza_m"] <= S.p_raggio
+    d = distanza_m(n)
+    return d is None or d <= S.p_raggio
 
 def costi_di(dosi: dict[str, float]) -> tuple[dict, dict]:
     trovate = {i: {n: o for n, o in cerca(i).items() if entro_raggio(n)} for i in dosi}
@@ -113,24 +127,35 @@ def spesa(dosi: dict[str, float], key: str) -> None:
     trovate, costi = costi_di(dosi)
     dc = sorted({o["data_cache"] for f in trovate.values() for o in f.values() if o.get("data_cache")})
     if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
-    for i in [i for i in dosi if not costi[i]]:
-        st.warning(f"Nessuna offerta online per {nome(i)}: escluso dal totale.")
+    mancanti = [i for i in dosi if not costi[i]]
+    if mancanti:
+        for i in mancanti:
+            st.warning(f"Nessuna offerta online per {nome(i)} (UC9): escluso dal calcolo automatico.")
+            alt = [x for x in INFO if x != i and x not in dispensa and costi.get(x)]
+            if alt:
+                st.caption(f"Alternativa disponibile in lista: {nome(alt[0])}.")
     res = op.combina({i: c for i, c in costi.items() if c}, S.p_nmax)
     if not res: return
     ass, totale, entro = res
     st.metric("Totale", f"{totale:.2f} €")
+    podio = op.podio_soluzioni({i: c for i, c in costi.items() if c})
+    cols = st.columns(3)
+    for col, etichetta in zip(cols, ("Comoda", "Economica", "Bilanciata")):
+        voce = podio.get(etichetta)
+        valore = f"{voce[1]:.2f} €" if voce else "n/d"
+        col.metric(etichetta, valore)
     if not entro: st.info(f"Impossibile restare entro {S.p_nmax} supermercati: mostro il più economico per ogni prodotto.")
     for n in sorted(set(ass.values())):
         with st.container(border=True):
             st.markdown(f"### 🏪 {n}")
             d = db.NEGOZI.get(n)
-            st.caption(f"{d['indirizzo']} · {d['distanza_m']} m dal Campus" if d else "Distanza dal Campus non disponibile")
+            dist = distanza_m(n)
+            st.caption(f"{d['indirizzo']} · {dist} m dal CAP {S.cap}" if d and dist is not None else "Distanza non disponibile")
             for i, dove in ass.items():
                 if dove == n:
                     o = trovate[i][n]
                     st.checkbox(f"{emoji(i)} **{nome(i)}** · {costi[i][n]:.2f} € · {unitario(i,o)}", key=f"s_{key}{n}{i}")
-                    st.caption(f"[{o['titolo']}]({o['link']}) · {o['prezzo']:.2f} € a confezione")
-
+                    st.caption(f"[{o['titolo']}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
 def avanti(testo: str, p: int, **kw) -> None:
     st.button(testo, type="primary", on_click=vai, args=(p,), width="stretch", **kw)
 
@@ -241,7 +266,7 @@ else:
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):
             st.markdown(f"**🏪 {n}** · {o['prezzo']:.2f} € · {unitario(i,o)}")
-            st.caption(f"[{o['titolo']}]({o['link']})")
+            st.caption(f"[{o['titolo']}]({link_sicuro(o['link'])})")
     if st.button("Schede Open Food Facts", width="stretch"):
         res = sv.schede_open_food_facts(i, segreto("CONTACT_EMAIL", "contatto-non-configurato"))
         if not res: st.info("Nessun risultato o servizio non disponibile.")
