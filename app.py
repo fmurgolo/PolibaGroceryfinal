@@ -80,7 +80,13 @@ w = [S.p_w1, S.p_w2, S.p_w3]; pesi = [x / (sum(w) or 1) for x in w]
 dispensa = set(S.p_disp)
 def link_sicuro(url: str) -> str:
     u = (url or "").strip()
-    return u if u.startswith(("https://", "http://")) else "#"
+    if not u.startswith(("https://", "http://")):
+        return "#"
+    return u.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+
+
+def titolo_sicuro(testo: str) -> str:
+    return re.sub(r"\s+", " ", (testo or "")).replace("[", "(").replace("]", ")").strip() or "Offerta"
 def dosi_di(nomi: list[str]) -> dict[str, float]:
     dosi = {}
     for n in nomi:
@@ -129,21 +135,33 @@ def spesa(dosi: dict[str, float], key: str) -> None:
     if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
     mancanti = [i for i in dosi if not costi[i]]
     if mancanti:
-        for i in mancanti:
-            st.warning(f"Nessuna offerta online per {nome(i)} (UC9): escluso dal calcolo automatico.")
-            alt = [x for x in INFO if x != i and x not in dispensa and costi.get(x)]
-            if alt:
-                st.caption(f"Alternativa disponibile in lista: {nome(alt[0])}.")
+        st.warning(
+            "Nessuna offerta trovata entro il raggio scelto per: "
+            + ", ".join(nome(i) for i in mancanti)
+            + ". Prova ad ampliare il raggio a piedi o a verificare il prodotto in negozio."
+        )
     res = op.combina({i: c for i, c in costi.items() if c}, S.p_nmax)
     if not res: return
     ass, totale, entro = res
     st.metric("Totale", f"{totale:.2f} €")
     podio = op.podio_soluzioni({i: c for i, c in costi.items() if c})
+    comoda = podio.get("Comoda")
+    base_singolo = comoda[1] if (comoda and comoda[2]) else None
     cols = st.columns(3)
-    for col, etichetta in zip(cols, ("Comoda", "Economica", "Bilanciata")):
+    for col, etichetta in zip(cols, ("Comoda", "Bilanciata", "Economica")):
         voce = podio.get(etichetta)
-        valore = f"{voce[1]:.2f} €" if voce else "n/d"
-        col.metric(etichetta, valore)
+        if voce and (voce[2] or etichetta == "Economica"):
+            negozi_usati = ", ".join(sorted(set(voce[0].values())))
+            delta = (base_singolo - voce[1]) if (base_singolo is not None and etichetta != "Comoda") else 0.0
+            col.metric(
+                etichetta,
+                f"{voce[1]:.2f} €",
+                delta=f"-{delta:.2f} €" if delta > 0.005 else None,
+                delta_color="inverse",
+            )
+            col.caption(negozi_usati if voce[2] else f"{negozi_usati} (>3)")
+        else:
+            col.metric(etichetta, "n/d")
     if not entro: st.info(f"Impossibile restare entro {S.p_nmax} supermercati: mostro il più economico per ogni prodotto.")
     for n in sorted(set(ass.values())):
         with st.container(border=True):
@@ -155,7 +173,7 @@ def spesa(dosi: dict[str, float], key: str) -> None:
                 if dove == n:
                     o = trovate[i][n]
                     st.checkbox(f"{emoji(i)} **{nome(i)}** · {costi[i][n]:.2f} € · {unitario(i,o)}", key=f"s_{key}{n}{i}")
-                    st.caption(f"[{o['titolo']}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
+                    st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
 def avanti(testo: str, p: int, **kw) -> None:
     st.button(testo, type="primary", on_click=vai, args=(p,), width="stretch", **kw)
 
@@ -251,9 +269,8 @@ elif page == 6:
             except Exception as e: st.error(f"Errore servizio esterno: {type(e).__name__}")
     if r := S.get("ricetta_ai"):
         st.subheader(r["nome"]); st.write(r.get("descrizione", ""))
-        st.caption("Ricetta generata da AI: controlla allergeni. Quantità stimate (1 confezione ogni 4 porzioni).")
+        st.caption("Ricetta generata da AI: controlla gli allergeni. Quantità stimate (80 g, 100 ml o 1 pezzo a porzione).")
         d = {i: S.p_porz * {"g":80,"ml":100,"pz":1}[INFO.get(i, ("","g"))[1]] for i in r["ingredienti"] if i not in dispensa}
-        st.caption("Per queste ricette le quantità sono stimate (80 g, 100 ml o 1 pezzo a porzione).")
         spesa(d, "ai")
         if r.get("passaggi"): st.iframe(html_guida([{"testo":p,"sec":0} for p in r["passaggi"]]), height=330)
 else:
@@ -266,7 +283,7 @@ else:
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):
             st.markdown(f"**🏪 {n}** · {o['prezzo']:.2f} € · {unitario(i,o)}")
-            st.caption(f"[{o['titolo']}]({link_sicuro(o['link'])})")
+            st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])})")
     if st.button("Schede Open Food Facts", width="stretch"):
         res = sv.schede_open_food_facts(i, segreto("CONTACT_EMAIL", "contatto-non-configurato"))
         if not res: st.info("Nessun risultato o servizio non disponibile.")

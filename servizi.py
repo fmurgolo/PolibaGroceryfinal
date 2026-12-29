@@ -39,9 +39,10 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
     Richiesta dell'utente: "{richiesta_utente}"
 
     VINCOLI:
-    1. Puoi usare qualsiasi ingrediente alimentare acquistabile al supermercato.
+   1. Puoi usare qualsiasi ingrediente alimentare acquistabile al supermercato.
        Scrivi ogni ingrediente in italiano con un nome semplice e ricercabile (es. "pasta", "salmone", "zucchine", "petto di pollo").
        Non includere acqua, sale o pepe nella lista ingredienti.
+       Se usi uno di questi ingredienti base, scrivi ESATTAMENTE questa parola senza aggettivi: pasta, olio, pomodoro, latte, uova, pane, farina, zucchero, burro, patate, cipolla, tonno, riso, parmigiano.
     2. Tempo massimo di preparazione: {tempo_max} minuti.
     3. Solo vegetariana: {"Sì" if solo_veg else "No"}.
        Solo vegana: {"Sì" if vegana else "No"}.

@@ -37,13 +37,17 @@ RICETTE = {
    ("Mescola tutti gli ingredienti con il burro fuso.",0),("Fai riposare la pastella.",600),("Cuoci il primo lato di ogni pancake.",90),("Gira e cuoci.",60)])}
 
 def carica() -> dict[str, dict]:
-    """Ricette dal database SQLite locale."""
+    """Ricette dal database SQLite locale (riscrive solo se cambiano)."""
     try:
         with closing(sqlite3.connect(DB)) as c, c:  # commit e chiusura
             c.execute("CREATE TABLE IF NOT EXISTS ricette(nome TEXT PRIMARY KEY, dati TEXT)")
-            c.execute("DELETE FROM ricette")  # niente ricette rimosse dal codice
-            c.executemany("INSERT INTO ricette VALUES(?,?)", [(n, json.dumps(r)) for n, r in RICETTE.items()])
-            return {n: json.loads(d) for n, d in c.execute("SELECT * FROM ricette")}
+            attuali = dict(c.execute("SELECT nome, dati FROM ricette").fetchall())
+            attesi = {n: json.dumps(r) for n, r in RICETTE.items()}
+            if attuali != attesi:
+                c.execute("DELETE FROM ricette")
+                c.executemany("INSERT INTO ricette VALUES(?,?)", attesi.items())
+                attuali = attesi
+            return {n: json.loads(d) for n, d in attuali.items()}
     except (sqlite3.Error, json.JSONDecodeError):
         return RICETTE  # es. disco in sola lettura
 def salva_prezzi(ing: str, var: str, offerte: dict[str, dict]) -> None:
@@ -112,40 +116,51 @@ def pulisci_sessioni_scadute(giorni: int = 30) -> int:
         return 0
 
 
+_COORD_CACHE: dict[str, tuple[float, float]] = {}
+
+def _coord_nominatim(query: str) -> tuple[float, float] | None:
+    if query in _COORD_CACHE:
+        return _COORD_CACHE[query]
+    try:
+        import requests
+        hdr = {"User-Agent": "PolibaGroceryAssistant/1.0 (+https://github.com/fmurgolo/PolibaGroceryfinal)"}
+        res = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": query, "format": "json", "limit": 1},
+            headers=hdr,
+            timeout=3,
+        )
+        res.raise_for_status()
+        dati = res.json()
+        if not dati:
+            return None
+        coord = (float(dati[0]["lat"]), float(dati[0]["lon"]))
+        _COORD_CACHE[query] = coord
+        return coord
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
 def distanza_negozio_m(nome: str, cap: str = "70125") -> int | None:
     """Ritorna la distanza in metri dal CAP (UC5), con fallback su NEGOZI."""
     base = NEGOZI.get(nome)
     if not base:
         return None
-    try:
-        import math
-        import requests
-
-        hdr = {"User-Agent": "PolibaGroceryAssistant/1.0"}
-        r1 = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={"q": f"{cap}, Bari, Italy", "format": "json", "limit": 1},
-            headers=hdr,
-            timeout=3,
-        ).json()
-        r2 = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={"q": f"{base['indirizzo']}, Bari, Italy", "format": "json", "limit": 1},
-            headers=hdr,
-            timeout=3,
-        ).json()
-        if r1 and r2:
-            lat1, lon1 = float(r1[0]["lat"]), float(r1[0]["lon"])
-            lat2, lon2 = float(r2[0]["lat"]), float(r2[0]["lon"])
-            d_lat = math.radians(lat2 - lat1)
-            d_lon = math.radians(lon2 - lon1)
-            a = (
-                math.sin(d_lat / 2) ** 2
-                + math.cos(math.radians(lat1))
-                * math.cos(math.radians(lat2))
-                * math.sin(d_lon / 2) ** 2
-            )
-            return int(round(2 * 6371000 * math.asin(math.sqrt(a))))
-    except Exception:
-        pass
+    import math
+    c1 = _coord_nominatim(f"{cap}, Bari, Italy")
+    if not c1:
+        return base["distanza_m"]
+    c2 = _coord_nominatim(f"{base['indirizzo']}, Bari, Italy")
+    if c2:
+        lat1, lon1 = c1
+        lat2, lon2 = c2
+        d_lat = math.radians(lat2 - lat1)
+        d_lon = math.radians(lon2 - lon1)
+        a = (
+            math.sin(d_lat / 2) ** 2
+            + math.cos(math.radians(lat1))
+            * math.cos(math.radians(lat2))
+            * math.sin(d_lon / 2) ** 2
+        )
+        return int(round(2 * 6371000 * math.asin(math.sqrt(min(1.0, a)))))
     return base["distanza_m"]
