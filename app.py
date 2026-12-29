@@ -10,14 +10,14 @@ from prezzi_online import offerte
 st.set_page_config(page_title="PolibaGroceryASSISTANT", page_icon="🥗", layout="centered")
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap');
-.stApp{background:linear-gradient(180deg,#eef8df 0,#fbfcf8 320px);font-family:Nunito,sans-serif}
+.stApp{background:linear-gradient(180deg,#e6edf4 0,#f7f9fc 320px);font-family:Nunito,sans-serif}
 .block-container{max-width:640px;padding-top:3.5rem}
 h1,h2,h3,p,label,button{font-family:Nunito,sans-serif!important}
-h2{font-weight:900!important;letter-spacing:-.03em}
+h2{font-weight:900!important;letter-spacing:-.03em;color:#002B49}
 .stButton button{border-radius:99px;min-height:50px;font-weight:900}
-.stButton button[kind="primary"]{box-shadow:0 5px 0 #6b9f2b}
-[data-testid="stVerticalBlockBorderWrapper"]{border-radius:24px;background:#fff;box-shadow:0 6px 18px #31540f12}
-.logo{text-align:center;font-weight:900;font-size:clamp(20px,6vw,32px);color:#315414}.logo span{color:#7db92f}
+.stButton button[kind="primary"]:not(:disabled){box-shadow:0 5px 0 #C59B27}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:24px;background:#fff;box-shadow:0 6px 18px #002b4914}
+.logo{text-align:center;font-weight:900;font-size:clamp(20px,6vw,32px);color:#002B49}.logo span{color:#C59B27}
 .hero{text-align:center;font-size:46px;line-height:2;animation:f 2.5s ease-in-out infinite alternate}
 @keyframes f{to{transform:translateY(-10px)}}
 </style><div class="logo">🥗 PolibaGrocery<span>ASSISTANT</span></div>""", unsafe_allow_html=True)
