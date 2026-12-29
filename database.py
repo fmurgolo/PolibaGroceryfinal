@@ -1,13 +1,14 @@
 """Database SQLite locale: listino, formati e ricette."""
 import json, sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 DB = Path(__file__).with_name("spesa.db")
 NEGOZI = {"Famila": {"indirizzo": "Via Re David", "distanza_m": 350},
           "Conad": {"indirizzo": "Via Amendola", "distanza_m": 600},
           "MD": {"indirizzo": "Via Oberdan", "distanza_m": 1200}}
-INFO = {  # ingrediente: (emoji, unità). Nessun prezzo salvato: si cercano online.
+INFO = {  # ingrediente: (emoji, unità). Prezzi online con cache locale degli ultimi reali.
  "pasta":("🍝","g"),"olio":("🫒","ml"),"pomodoro":("🍅","g"),"latte":("🥛","ml"),"uova":("🥚","pz"),
  "pane":("🍞","g"),"farina":("🌾","g"),"zucchero":("🍬","g"),"burro":("🧈","g"),"patate":("🥔","g"),
  "cipolla":("🧅","g"),"tonno":("🐟","g"),"riso":("🍚","g"),"parmigiano":("🧀","g")}
@@ -36,15 +37,39 @@ RICETTE = {
    ("Mescola tutti gli ingredienti con il burro fuso.",0),("Fai riposare la pastella.",600),("Cuoci il primo lato di ogni pancake.",90),("Gira e cuoci.",60)])}
 
 def carica() -> dict[str, dict]:
-    """Ricette dal database SQLite locale."""
+    """Ricette dal database SQLite locale (riscrive solo se cambiano)."""
     try:
         with closing(sqlite3.connect(DB)) as c, c:  # commit e chiusura
             c.execute("CREATE TABLE IF NOT EXISTS ricette(nome TEXT PRIMARY KEY, dati TEXT)")
-            c.execute("DELETE FROM ricette")  # niente ricette rimosse dal codice
-            c.executemany("INSERT INTO ricette VALUES(?,?)", [(n, json.dumps(r)) for n, r in RICETTE.items()])
-            return {n: json.loads(d) for n, d in c.execute("SELECT * FROM ricette")}
+            attuali = dict(c.execute("SELECT nome, dati FROM ricette").fetchall())
+            attesi = {n: json.dumps(r) for n, r in RICETTE.items()}
+            if attuali != attesi:
+                c.execute("DELETE FROM ricette")
+                c.executemany("INSERT INTO ricette VALUES(?,?)", attesi.items())
+                attuali = attesi
+            return {n: json.loads(d) for n, d in attuali.items()}
     except (sqlite3.Error, json.JSONDecodeError):
         return RICETTE  # es. disco in sola lettura
+def salva_prezzi(ing: str, var: str, offerte: dict[str, dict]) -> None:
+    """Salva in SQLite gli ultimi prezzi reali trovati online."""
+    if not offerte: return
+    try:
+        with closing(sqlite3.connect(DB)) as c, c:
+            c.execute("CREATE TABLE IF NOT EXISTS prezzi_cache(ing TEXT, var TEXT, dati TEXT, data TEXT, PRIMARY KEY(ing, var))")
+            c.execute("INSERT OR REPLACE INTO prezzi_cache VALUES(?,?,?,?)",
+                      (ing, var, json.dumps(offerte), date.today().strftime("%d/%m/%Y")))
+    except sqlite3.Error:
+        pass
+
+def leggi_prezzi(ing: str, var: str) -> dict[str, dict]:
+    """Recupera gli ultimi prezzi reali salvati localmente, con la data."""
+    try:
+        with closing(sqlite3.connect(DB)) as c:
+            riga = c.execute("SELECT dati, data FROM prezzi_cache WHERE ing=? AND var=?", (ing, var)).fetchone()
+        if not riga: return {}
+        return {n: {**o, "data_cache": riga[1]} for n, o in json.loads(riga[0]).items()}
+    except (sqlite3.Error, json.JSONDecodeError, TypeError, AttributeError):
+        return {}
 
 # tipologie disponibili; la prima è quella del listino locale
 VARIANTI = {
@@ -67,5 +92,75 @@ ALLERGENE = {"pasta":"glutine","pane":"glutine","farina":"glutine","latte":"latt
 SICURE = {("pasta","senza glutine"),("pane","senza glutine"),("farina","di riso"),
           ("latte","senza lattosio"),("latte","di riso"),("burro","senza lattosio"),("burro","vegetale")}
 
+EXTRA_ALLERGENE = {("pasta", "fresca all'uovo"): "uova"}
+
 def allergeni(dosi: dict, scelte: dict[str, str]) -> set[str]:
-    return {ALLERGENE[i] for i in dosi if i in ALLERGENE and (i, scelte.get(i)) not in SICURE}
+    out = {ALLERGENE[i] for i in dosi if i in ALLERGENE and (i, scelte.get(i)) not in SICURE}
+    out.update(a for i in dosi if (a := EXTRA_ALLERGENE.get((i, scelte.get(i)))))
+    return out
+
+
+def pulisci_sessioni_scadute(giorni: int = 30) -> int:
+    """Rimuove i dati di sessione inattivi da più di `giorni` giorni (RNF-9)."""
+    try:
+        with closing(sqlite3.connect(DB)) as c, c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS sessioni (sid TEXT PRIMARY KEY, dati TEXT, ultimo_accesso TEXT)"
+            )
+            cur = c.execute(
+                "DELETE FROM sessioni WHERE julianday('now') - julianday(ultimo_accesso) > ?",
+                (giorni,),
+            )
+            return cur.rowcount
+    except sqlite3.Error:
+        return 0
+
+
+_COORD_CACHE: dict[str, tuple[float, float]] = {}
+
+def _coord_nominatim(query: str) -> tuple[float, float] | None:
+    if query in _COORD_CACHE:
+        return _COORD_CACHE[query]
+    try:
+        import requests
+        hdr = {"User-Agent": "PolibaGroceryAssistant/1.0 (+https://github.com/fmurgolo/PolibaGroceryfinal)"}
+        res = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": query, "format": "json", "limit": 1},
+            headers=hdr,
+            timeout=3,
+        )
+        res.raise_for_status()
+        dati = res.json()
+        if not dati:
+            return None
+        coord = (float(dati[0]["lat"]), float(dati[0]["lon"]))
+        _COORD_CACHE[query] = coord
+        return coord
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def distanza_negozio_m(nome: str, cap: str = "70125") -> int | None:
+    """Ritorna la distanza in metri dal CAP (UC5), con fallback su NEGOZI."""
+    base = NEGOZI.get(nome)
+    if not base:
+        return None
+    import math
+    c1 = _coord_nominatim(f"{cap}, Bari, Italy")
+    if not c1:
+        return base["distanza_m"]
+    c2 = _coord_nominatim(f"{base['indirizzo']}, Bari, Italy")
+    if c2:
+        lat1, lon1 = c1
+        lat2, lon2 = c2
+        d_lat = math.radians(lat2 - lat1)
+        d_lon = math.radians(lon2 - lon1)
+        a = (
+            math.sin(d_lat / 2) ** 2
+            + math.cos(math.radians(lat1))
+            * math.cos(math.radians(lat2))
+            * math.sin(d_lon / 2) ** 2
+        )
+        return int(round(2 * 6371000 * math.asin(math.sqrt(min(1.0, a)))))
+    return base["distanza_m"]

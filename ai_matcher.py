@@ -10,7 +10,7 @@ SINONIMI = {"pasta":"spaghetti penne fusilli rigatoni semola","olio":"olio extra
  "burro":"burro","patate":"patate","cipolla":"cipolle dorate rosse","tonno":"tonno all'olio di oliva al naturale",
  "riso":"riso carnaroli arborio parboiled","parmigiano":"parmigiano reggiano dop grattugiato"}
 NOMI = list(SINONIMI)
-ESCLUSE = {"detersivo","detergente","shampoo","sapone","biscotti","crema"}  # non sono l'ingrediente
+ESCLUSE = {"detersivo","detergente","shampoo","sapone","biscotti","crema","sugo","sughi","ragù","ragu","pesto"}  # non sono l'ingrediente
 _vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
 _M = _vec.fit_transform(f"{n} {n} {SINONIMI[n]}" for n in NOMI)
 

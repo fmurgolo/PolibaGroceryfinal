@@ -10,14 +10,14 @@ from prezzi_online import offerte
 st.set_page_config(page_title="PolibaGroceryASSISTANT", page_icon="🥗", layout="centered")
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap');
-.stApp{background:linear-gradient(180deg,#eef8df 0,#fbfcf8 320px);font-family:Nunito,sans-serif}
+.stApp{background:linear-gradient(180deg,#e6edf4 0,#f7f9fc 320px);font-family:Nunito,sans-serif}
 .block-container{max-width:640px;padding-top:3.5rem}
 h1,h2,h3,p,label,button{font-family:Nunito,sans-serif!important}
-h2{font-weight:900!important;letter-spacing:-.03em}
+h2{font-weight:900!important;letter-spacing:-.03em;color:#002B49}
 .stButton button{border-radius:99px;min-height:50px;font-weight:900}
-.stButton button[kind="primary"]{box-shadow:0 5px 0 #6b9f2b}
-[data-testid="stVerticalBlockBorderWrapper"]{border-radius:24px;background:#fff;box-shadow:0 6px 18px #31540f12}
-.logo{text-align:center;font-weight:900;font-size:clamp(20px,6vw,32px);color:#315414}.logo span{color:#7db92f}
+.stButton button[kind="primary"]:not(:disabled){box-shadow:0 5px 0 #C59B27}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:24px;background:#fff;box-shadow:0 6px 18px #002b4914}
+.logo{text-align:center;font-weight:900;font-size:clamp(20px,6vw,32px);color:#002B49}.logo span{color:#C59B27}
 .hero{text-align:center;font-size:46px;line-height:2;animation:f 2.5s ease-in-out infinite alternate}
 @keyframes f{to{transform:translateY(-10px)}}
 </style><div class="logo">🥗 PolibaGrocery<span>ASSISTANT</span></div>""", unsafe_allow_html=True)
@@ -34,14 +34,32 @@ def segreto(n: str, d: str = "") -> str:
     except (FileNotFoundError, KeyError): return d
 
 RICETTE, INFO = db.carica(), db.INFO
+if not S.get("_pulizia_rnf9"):
+    db.pulisci_sessioni_scadute(30)
+    S._pulizia_rnf9 = True
 scelte_var = {i: S.setdefault(f"p_var_{i}", v[0]) for i, v in db.VARIANTI.items()}
 chiave = S.get("p_serp") or segreto("SERPAPI_KEY")
 
+cache_date:set[str] = set() 
+errori_cerca: set[str] = set()
+
 def cerca(i: str, var: str | None = None, unita: str | None = None) -> dict[str, dict]:
-    if not chiave: return {}
-    try: return offerte(i, var if var is not None else scelte_var.get(i, ""), chiave, unita or INFO.get(i, ("", "g"))[1])
-    except (requests.RequestException, ValueError, KeyError):
-        st.error(f"Ricerca online non riuscita per {i}."); return {}
+    v = var if var is not None else scelte_var.get(i, "")
+    errore = False
+    if chiave:
+        try:
+            res = offerte(i, v, chiave, unita or INFO.get(i, ("", "g"))[1])
+            if res:
+                db.salva_prezzi(i, v, res)
+                return res
+        except (requests.RequestException, ValueError, KeyError):
+            errore = True
+    c = db.leggi_prezzi(i, v)
+    if c: cache_date.update(o["data_cache"] for o in c.values() if o.get("data_cache"))
+    elif errore and i not in errori_cerca:
+        errori_cerca.add(i)
+        st.error(f"Ricerca online non riuscita per {i}.")
+    return c
 
 def vai(p: int) -> None: S.page = p
 def emoji(i: str) -> str: return INFO.get(i, ("🛒",))[0]
@@ -60,7 +78,15 @@ if 1 <= page <= 5: st.progress(page / 5, text=f"Passo {page} di 5 · {PAGINE[pag
 
 w = [S.p_w1, S.p_w2, S.p_w3]; pesi = [x / (sum(w) or 1) for x in w]
 dispensa = set(S.p_disp)
+def link_sicuro(url: str) -> str:
+    u = (url or "").strip()
+    if not u.startswith(("https://", "http://")):
+        return "#"
+    return u.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
 
+
+def titolo_sicuro(testo: str) -> str:
+    return re.sub(r"\s+", " ", (testo or "")).replace("[", "(").replace("]", ")").strip() or "Offerta"
 def dosi_di(nomi: list[str]) -> dict[str, float]:
     dosi = {}
     for n in nomi:
@@ -68,8 +94,21 @@ def dosi_di(nomi: list[str]) -> dict[str, float]:
             if i not in dispensa: dosi[i] = dosi.get(i, 0) + q * S.p_porz
     return dosi
 
+def distanza_m(n: str) -> int | None:
+    if n not in db.NEGOZI:
+        return None
+    cache = S.setdefault("_dist_cache", {})
+    chiave_d = (n, S.cap)
+    if chiave_d not in cache:
+        cache[chiave_d] = db.distanza_negozio_m(n, S.cap)
+    return cache[chiave_d]
+
+def entro_raggio(n: str) -> bool:
+    d = distanza_m(n)
+    return d is None or d <= S.p_raggio
+
 def costi_di(dosi: dict[str, float]) -> tuple[dict, dict]:
-    trovate = {i: cerca(i) for i in dosi}
+    trovate = {i: {n: o for n, o in cerca(i).items() if entro_raggio(n)} for i in dosi}
     return trovate, {i: {n: op.costo(o, dosi[i]) for n, o in f.items()} for i, f in trovate.items()}
 
 def classifica() -> list[dict]:
@@ -87,28 +126,54 @@ def classifica() -> list[dict]:
             g["score"] = pesi[0] * (1 - (g["spesa"] - lo) / ((hi - lo) or 1)) + pesi[1] * g["pref"] + pesi[2] * g["disp"]
     return sorted(out, key=lambda g: g["score"], reverse=True)[:5]
 
-def scelte() -> list[str]: return [g["nome"] for g in classifica() if S.get(f"p_sel_{g['nome']}")]
+def scelte(top: list[dict] | None = None) -> list[str]:
+    return [g["nome"] for g in (classifica() if top is None else top) if S.get(f"p_sel_{g['nome']}")]
 
 def spesa(dosi: dict[str, float], key: str) -> None:
     trovate, costi = costi_di(dosi)
-    for i in [i for i in dosi if not costi[i]]:
-        st.warning(f"Nessuna offerta online per {nome(i)}: escluso dal totale.")
+    dc = sorted({o["data_cache"] for f in trovate.values() for o in f.values() if o.get("data_cache")})
+    if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
+    mancanti = [i for i in dosi if not costi[i]]
+    if mancanti:
+        st.warning(
+            "Nessuna offerta trovata entro il raggio scelto per: "
+            + ", ".join(nome(i) for i in mancanti)
+            + ". Prova ad ampliare il raggio a piedi o a verificare il prodotto in negozio."
+        )
     res = op.combina({i: c for i, c in costi.items() if c}, S.p_nmax)
     if not res: return
     ass, totale, entro = res
     st.metric("Totale", f"{totale:.2f} €")
+    podio = op.podio_soluzioni({i: c for i, c in costi.items() if c})
+    comoda = podio.get("Comoda")
+    base_singolo = comoda[1] if (comoda and comoda[2]) else None
+    cols = st.columns(3)
+    for col, etichetta in zip(cols, ("Comoda", "Bilanciata", "Economica")):
+        voce = podio.get(etichetta)
+        if voce and (voce[2] or etichetta == "Economica"):
+            negozi_usati = ", ".join(sorted(set(voce[0].values())))
+            delta = (base_singolo - voce[1]) if (base_singolo is not None and etichetta != "Comoda") else 0.0
+            col.metric(
+                etichetta,
+                f"{voce[1]:.2f} €",
+                delta=f"-{delta:.2f} €" if delta > 0.005 else None,
+                delta_color="inverse",
+            )
+            col.caption(negozi_usati if voce[2] else f"{negozi_usati} (>3)")
+        else:
+            col.metric(etichetta, "n/d")
     if not entro: st.info(f"Impossibile restare entro {S.p_nmax} supermercati: mostro il più economico per ogni prodotto.")
     for n in sorted(set(ass.values())):
         with st.container(border=True):
             st.markdown(f"### 🏪 {n}")
             d = db.NEGOZI.get(n)
-            st.caption(f"{d['indirizzo']} · {d['distanza_m']} m dal Campus" if d else "Distanza dal Campus non disponibile")
+            dist = distanza_m(n)
+            st.caption(f"{d['indirizzo']} · {dist} m dal CAP {S.cap}" if d and dist is not None else "Distanza non disponibile")
             for i, dove in ass.items():
                 if dove == n:
                     o = trovate[i][n]
                     st.checkbox(f"{emoji(i)} **{nome(i)}** · {costi[i][n]:.2f} € · {unitario(i,o)}", key=f"s_{key}{n}{i}")
-                    st.caption(f"[{o['titolo']}]({o['link']}) · {o['prezzo']:.2f} € a confezione")
-
+                    st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
 def avanti(testo: str, p: int, **kw) -> None:
     st.button(testo, type="primary", on_click=vai, args=(p,), width="stretch", **kw)
 
@@ -134,6 +199,8 @@ elif page == 1:
         st.slider("⏱ Tempo massimo (min)", 15, 60, step=5, key="p_tempo")
         st.multiselect("Categorie preferite", ["Primo","Secondo","Dolce"], key="p_cat")
     with st.expander("🚶 Spostamenti e punteggio"):
+        st.slider("Raggio a piedi dal Campus (m)", 200, 2000, step=50, key="p_raggio")
+        st.caption("Il raggio filtra i negozi mappati vicino al Campus (Famila, Conad, MD); i venditori online restano visibili.")
         st.slider("Supermercati massimi", 1, 3, key="p_nmax")
         for k, n in (("p_w1","Costo"),("p_w2","Preferenze"),("p_w3","Dispensa")): st.slider(f"Peso {n}", 0.0, 1.0, step=0.05, key=k)
     avanti("Continua →", 2)
@@ -151,8 +218,11 @@ elif page == 2:
     avanti("Trova le ricette →", 3)
 elif page == 3:
     if not chiave: st.warning("Inserisci la chiave SerpApi nella schermata Ingredienti.")
+    cache_date.clear()
+    errori_cerca.clear()
     top = classifica()
     st.header("Le migliori per te")
+    if cache_date: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(sorted(cache_date))}).")
     if not top: st.warning("Nessuna ricetta disponibile: controlla filtri, chiave SerpApi e offerte trovate.")
     for g in top:
         with st.container(border=True):
@@ -160,7 +230,7 @@ elif page == 3:
             st.markdown(f"### {g['nome']}")
             st.caption(f"{g['r']['categoria']} · ⏱ {g['r']['tempo']} min · 👥 {S.p_porz} · 💶 {g['spesa']:.2f} €")
             st.toggle("Aggiungi al menu", key=f"p_sel_{g['nome']}")
-    n = len(scelte())
+    n = len(scelte(top))
     avanti(f"Crea la lista ({n}) →", 4, disabled=not n)
     st.button("← Modifica ingredienti", on_click=vai, args=(2,), width="stretch")
 elif page == 4:
@@ -199,20 +269,21 @@ elif page == 6:
             except Exception as e: st.error(f"Errore servizio esterno: {type(e).__name__}")
     if r := S.get("ricetta_ai"):
         st.subheader(r["nome"]); st.write(r.get("descrizione", ""))
-        st.caption("Ricetta generata da AI: controlla allergeni. Quantità stimate (1 confezione ogni 4 porzioni).")
+        st.caption("Ricetta generata da AI: controlla gli allergeni. Quantità stimate (80 g, 100 ml o 1 pezzo a porzione).")
         d = {i: S.p_porz * {"g":80,"ml":100,"pz":1}[INFO.get(i, ("","g"))[1]] for i in r["ingredienti"] if i not in dispensa}
-        st.caption("Per queste ricette le quantità sono stimate (80 g, 100 ml o 1 pezzo a porzione).")
         spesa(d, "ai")
         if r.get("passaggi"): st.iframe(html_guida([{"testo":p,"sec":0} for p in r["passaggi"]]), height=330)
 else:
     st.header("Confronta un prodotto")
     i = st.selectbox("Prodotto", list(INFO), format_func=lambda i: f"{emoji(i)} {nome(i)}")
-    ff = cerca(i)
+    ff = {n: o for n, o in cerca(i).items() if entro_raggio(n)}
+    dc = sorted({o["data_cache"] for o in ff.values() if o.get("data_cache")})
+    if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
     if not ff: st.info("Nessuna offerta online trovata (controlla la chiave SerpApi).")
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):
             st.markdown(f"**🏪 {n}** · {o['prezzo']:.2f} € · {unitario(i,o)}")
-            st.caption(f"[{o['titolo']}]({o['link']})")
+            st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])})")
     if st.button("Schede Open Food Facts", width="stretch"):
         res = sv.schede_open_food_facts(i, segreto("CONTACT_EMAIL", "contatto-non-configurato"))
         if not res: st.info("Nessun risultato o servizio non disponibile.")

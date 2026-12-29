@@ -2,7 +2,6 @@
 import json
 import requests
 import streamlit as st
-from database import NEGOZI
 try:
     from google import genai
     from google.genai import types
@@ -22,7 +21,7 @@ OFF_CATEGORIE = {
 @st.cache_data(ttl=86400, show_spinner=False)
 def query_google_shopping(prodotto: str, serpapi_key: str) -> list[dict]:
     """Offerte di Google Shopping, ognuna con il proprio venditore."""
-    res = requests.get("https://serpapi.com/search.json", timeout=15, params={
+    res = requests.get("https://serpapi.com/search.json", timeout=5, params={
         "engine": "google_shopping", "q": f"{prodotto} supermercato", "gl": "it", "hl": "it",
         "location": "Bari, Apulia, Italy", "api_key": serpapi_key})
     res.raise_for_status()
@@ -33,20 +32,20 @@ def query_google_shopping(prodotto: str, serpapi_key: str) -> list[dict]:
 
 def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str], solo_veg: bool,
                       allergeni_evitati: list[str], tempo_max: int, vegana: bool = False) -> dict:
-    """Chiama Google Gemini (gemini-3.8-flash) per generare una ricetta da prompt libero."""
+    """Chiama Google Gemini (gemini-3.5-flash) per generare una ricetta da prompt libero."""
     client = genai.Client(api_key=gemini_key)
-
     prompt = f"""
     Sei uno chef assistente per gli studenti del Politecnico di Bari.
     Richiesta dell'utente: "{richiesta_utente}"
 
     VINCOLI:
-    1. Puoi usare qualsiasi ingrediente alimentare acquistabile al supermercato.
+   1. Puoi usare qualsiasi ingrediente alimentare acquistabile al supermercato.
        Scrivi ogni ingrediente in italiano con un nome semplice e ricercabile (es. "pasta", "salmone", "zucchine", "petto di pollo").
        Non includere acqua, sale o pepe nella lista ingredienti.
+       Se usi uno di questi ingredienti base, scrivi ESATTAMENTE questa parola senza aggettivi: pasta, olio, pomodoro, latte, uova, pane, farina, zucchero, burro, patate, cipolla, tonno, riso, parmigiano.
     2. Tempo massimo di preparazione: {tempo_max} minuti.
     3. Solo vegetariana: {"Sì" if solo_veg else "No"}.
-    Solo vegana: {"Sì" if vegana else "No"}.
+       Solo vegana: {"Sì" if vegana else "No"}.
     4. Allergeni da evitare assolutamente: {allergeni_evitati if allergeni_evitati else "nessuno"}.
     5. Ingredienti già presenti in dispensa (cerca di sfruttarli): {list(dispensa)}.
 
@@ -62,7 +61,7 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
     """
 
     risposta = client.models.generate_content(
-        model="gemini-3.8-flash",
+        model="gemini-3.5-flash",
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -92,7 +91,7 @@ def schede_open_food_facts(ingrediente: str, contatto: str, n: int = 3) -> list[
     headers = {"User-Agent": f"AppRicettePoliba/1.0 ({contatto})"}
     try:
         res = requests.get("https://it.openfoodfacts.org/cgi/search.pl",
-                           params=params, headers=headers, timeout=10)
+                           params=params, headers=headers, timeout=5)
         res.raise_for_status()
         prodotti = res.json().get("products", [])
     except (requests.RequestException, ValueError):

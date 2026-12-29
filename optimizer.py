@@ -19,3 +19,10 @@ def combina(costi: dict[str, dict[str, float]], n_max: int) -> tuple[dict[str, s
     if valide:
         t, a = min(valide, key=lambda x: x[0]); return a, t, True
     return libero, tot(libero), False
+def podio_soluzioni(costi: dict[str, dict[str, float]]) -> dict[str, tuple[dict[str, str], float, bool] | None]:
+    """Restituisce 3 soluzioni base (Comoda, Economica, Bilanciata) per il podio."""
+    return {
+        "Comoda": combina(costi, 1),
+        "Economica": combina(costi, 3),
+        "Bilanciata": combina(costi, 2),
+    }
