@@ -22,7 +22,7 @@ OFF_CATEGORIE = {
 @st.cache_data(ttl=86400, show_spinner=False)
 def query_google_shopping(prodotto: str, serpapi_key: str) -> list[dict]:
     """Offerte di Google Shopping, ognuna con il proprio venditore."""
-    res = requests.get("https://serpapi.com/search.json", timeout=15, params={
+    res = requests.get("https://serpapi.com/search.json", timeout=5, params={
         "engine": "google_shopping", "q": f"{prodotto} supermercato", "gl": "it", "hl": "it",
         "location": "Bari, Apulia, Italy", "api_key": serpapi_key})
     res.raise_for_status()
@@ -92,7 +92,7 @@ def schede_open_food_facts(ingrediente: str, contatto: str, n: int = 3) -> list[
     headers = {"User-Agent": f"AppRicettePoliba/1.0 ({contatto})"}
     try:
         res = requests.get("https://it.openfoodfacts.org/cgi/search.pl",
-                           params=params, headers=headers, timeout=10)
+                           params=params, headers=headers, timeout=5)
         res.raise_for_status()
         prodotti = res.json().get("products", [])
     except (requests.RequestException, ValueError):

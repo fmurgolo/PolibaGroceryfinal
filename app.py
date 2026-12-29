@@ -83,8 +83,12 @@ def dosi_di(nomi: list[str]) -> dict[str, float]:
             if i not in dispensa: dosi[i] = dosi.get(i, 0) + q * S.p_porz
     return dosi
 
+def entro_raggio(n: str) -> bool:
+    d = db.NEGOZI.get(n)
+    return d is None or d["distanza_m"] <= S.p_raggio
+
 def costi_di(dosi: dict[str, float]) -> tuple[dict, dict]:
-    trovate = {i: cerca(i) for i in dosi}
+    trovate = {i: {n: o for n, o in cerca(i).items() if entro_raggio(n)} for i in dosi}
     return trovate, {i: {n: op.costo(o, dosi[i]) for n, o in f.items()} for i, f in trovate.items()}
 
 def classifica() -> list[dict]:
@@ -152,6 +156,8 @@ elif page == 1:
         st.slider("⏱ Tempo massimo (min)", 15, 60, step=5, key="p_tempo")
         st.multiselect("Categorie preferite", ["Primo","Secondo","Dolce"], key="p_cat")
     with st.expander("🚶 Spostamenti e punteggio"):
+        st.slider("Raggio a piedi dal Campus (m)", 200, 2000, step=50, key="p_raggio")
+        st.caption("Il raggio filtra i negozi mappati vicino al Campus (Famila, Conad, MD); i venditori online restano visibili.")
         st.slider("Supermercati massimi", 1, 3, key="p_nmax")
         for k, n in (("p_w1","Costo"),("p_w2","Preferenze"),("p_w3","Dispensa")): st.slider(f"Peso {n}", 0.0, 1.0, step=0.05, key=k)
     avanti("Continua →", 2)
@@ -228,7 +234,7 @@ elif page == 6:
 else:
     st.header("Confronta un prodotto")
     i = st.selectbox("Prodotto", list(INFO), format_func=lambda i: f"{emoji(i)} {nome(i)}")
-    ff = cerca(i)
+    ff = {n: o for n, o in cerca(i).items() if entro_raggio(n)}
     dc = sorted({o["data_cache"] for o in ff.values() if o.get("data_cache")})
     if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
     if not ff: st.info("Nessuna offerta online trovata (controlla la chiave SerpApi).")
