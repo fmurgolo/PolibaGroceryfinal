@@ -37,11 +37,26 @@ RICETTE, INFO = db.carica(), db.INFO
 scelte_var = {i: S.setdefault(f"p_var_{i}", v[0]) for i, v in db.VARIANTI.items()}
 chiave = S.get("p_serp") or segreto("SERPAPI_KEY")
 
+cache_date:set[str] = set() 
+errori_cerca: set[str] = set()
+
 def cerca(i: str, var: str | None = None, unita: str | None = None) -> dict[str, dict]:
-    if not chiave: return {}
-    try: return offerte(i, var if var is not None else scelte_var.get(i, ""), chiave, unita or INFO.get(i, ("", "g"))[1])
-    except (requests.RequestException, ValueError, KeyError):
-        st.error(f"Ricerca online non riuscita per {i}."); return {}
+    v = var if var is not None else scelte_var.get(i, "")
+    errore = False
+    if chiave:
+        try:
+            res = offerte(i, v, chiave, unita or INFO.get(i, ("", "g"))[1])
+            if res:
+                db.salva_prezzi(i, v, res)
+                return res
+        except (requests.RequestException, ValueError, KeyError):
+            errore = True
+    c = db.leggi_prezzi(i, v)
+    if c: cache_date.update(o["data_cache"] for o in c.values() if o.get("data_cache"))
+    elif errore and i not in errori_cerca:
+        errori_cerca.add(i)
+        st.error(f"Ricerca online non riuscita per {i}.")
+    return c
 
 def vai(p: int) -> None: S.page = p
 def emoji(i: str) -> str: return INFO.get(i, ("🛒",))[0]
@@ -87,10 +102,13 @@ def classifica() -> list[dict]:
             g["score"] = pesi[0] * (1 - (g["spesa"] - lo) / ((hi - lo) or 1)) + pesi[1] * g["pref"] + pesi[2] * g["disp"]
     return sorted(out, key=lambda g: g["score"], reverse=True)[:5]
 
-def scelte() -> list[str]: return [g["nome"] for g in classifica() if S.get(f"p_sel_{g['nome']}")]
+def scelte(top: list[dict] | None = None) -> list[str]:
+    return [g["nome"] for g in (classifica() if top is None else top) if S.get(f"p_sel_{g['nome']}")]
 
 def spesa(dosi: dict[str, float], key: str) -> None:
     trovate, costi = costi_di(dosi)
+    dc = sorted({o["data_cache"] for f in trovate.values() for o in f.values() if o.get("data_cache")})
+    if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
     for i in [i for i in dosi if not costi[i]]:
         st.warning(f"Nessuna offerta online per {nome(i)}: escluso dal totale.")
     res = op.combina({i: c for i, c in costi.items() if c}, S.p_nmax)
@@ -151,8 +169,11 @@ elif page == 2:
     avanti("Trova le ricette →", 3)
 elif page == 3:
     if not chiave: st.warning("Inserisci la chiave SerpApi nella schermata Ingredienti.")
+    cache_date.clear()
+    errori_cerca.clear()
     top = classifica()
     st.header("Le migliori per te")
+    if cache_date: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(sorted(cache_date))}).")
     if not top: st.warning("Nessuna ricetta disponibile: controlla filtri, chiave SerpApi e offerte trovate.")
     for g in top:
         with st.container(border=True):
@@ -160,7 +181,7 @@ elif page == 3:
             st.markdown(f"### {g['nome']}")
             st.caption(f"{g['r']['categoria']} · ⏱ {g['r']['tempo']} min · 👥 {S.p_porz} · 💶 {g['spesa']:.2f} €")
             st.toggle("Aggiungi al menu", key=f"p_sel_{g['nome']}")
-    n = len(scelte())
+    n = len(scelte(top))
     avanti(f"Crea la lista ({n}) →", 4, disabled=not n)
     st.button("← Modifica ingredienti", on_click=vai, args=(2,), width="stretch")
 elif page == 4:
@@ -208,6 +229,8 @@ else:
     st.header("Confronta un prodotto")
     i = st.selectbox("Prodotto", list(INFO), format_func=lambda i: f"{emoji(i)} {nome(i)}")
     ff = cerca(i)
+    dc = sorted({o["data_cache"] for o in ff.values() if o.get("data_cache")})
+    if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
     if not ff: st.info("Nessuna offerta online trovata (controlla la chiave SerpApi).")
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):

@@ -1,13 +1,14 @@
 """Database SQLite locale: listino, formati e ricette."""
 import json, sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 DB = Path(__file__).with_name("spesa.db")
 NEGOZI = {"Famila": {"indirizzo": "Via Re David", "distanza_m": 350},
           "Conad": {"indirizzo": "Via Amendola", "distanza_m": 600},
           "MD": {"indirizzo": "Via Oberdan", "distanza_m": 1200}}
-INFO = {  # ingrediente: (emoji, unità). Nessun prezzo salvato: si cercano online.
+INFO = {  # ingrediente: (emoji, unità). Prezzi online con cache locale degli ultimi reali.
  "pasta":("🍝","g"),"olio":("🫒","ml"),"pomodoro":("🍅","g"),"latte":("🥛","ml"),"uova":("🥚","pz"),
  "pane":("🍞","g"),"farina":("🌾","g"),"zucchero":("🍬","g"),"burro":("🧈","g"),"patate":("🥔","g"),
  "cipolla":("🧅","g"),"tonno":("🐟","g"),"riso":("🍚","g"),"parmigiano":("🧀","g")}
@@ -45,6 +46,26 @@ def carica() -> dict[str, dict]:
             return {n: json.loads(d) for n, d in c.execute("SELECT * FROM ricette")}
     except (sqlite3.Error, json.JSONDecodeError):
         return RICETTE  # es. disco in sola lettura
+def salva_prezzi(ing: str, var: str, offerte: dict[str, dict]) -> None:
+    """Salva in SQLite gli ultimi prezzi reali trovati online."""
+    if not offerte: return
+    try:
+        with closing(sqlite3.connect(DB)) as c, c:
+            c.execute("CREATE TABLE IF NOT EXISTS prezzi_cache(ing TEXT, var TEXT, dati TEXT, data TEXT, PRIMARY KEY(ing, var))")
+            c.execute("INSERT OR REPLACE INTO prezzi_cache VALUES(?,?,?,?)",
+                      (ing, var, json.dumps(offerte), date.today().strftime("%d/%m/%Y")))
+    except sqlite3.Error:
+        pass
+
+def leggi_prezzi(ing: str, var: str) -> dict[str, dict]:
+    """Recupera gli ultimi prezzi reali salvati localmente, con la data."""
+    try:
+        with closing(sqlite3.connect(DB)) as c:
+            riga = c.execute("SELECT dati, data FROM prezzi_cache WHERE ing=? AND var=?", (ing, var)).fetchone()
+        if not riga: return {}
+        return {n: {**o, "data_cache": riga[1]} for n, o in json.loads(riga[0]).items()}
+    except (sqlite3.Error, json.JSONDecodeError, TypeError, AttributeError):
+        return {}
 
 # tipologie disponibili; la prima è quella del listino locale
 VARIANTI = {
