@@ -263,7 +263,7 @@ Titoli reali di alimenti fuori catalogo, da rifiutare & 5 / 95 & 5,3\%\\\bottomr
 \end{tabular}\caption{Risultati del modello di abbinamento.}\label{tab:acc}\end{table}
 Sui prodotti in catalogo la soglia dell'85\% (RNF-5) è superata. I quattro errori sono tre confezioni di tonno assegnate all'olio, per il testo \q{in olio extra vergine di oliva}, e un pane con farina di riso assegnato alla farina. Il dato va letto con cautela: i titoli reali erano già stati selezionati dal filtro dei prezzi e l'etichetta attesa è l'ingrediente cercato, non un'annotazione manuale.
 
-La terza riga mostra il limite principale: alimenti come zucchine, pancetta o yogurt vengono quasi sempre assegnati a uno dei 14 ingredienti. La soglia di 0,08 è troppo permissiva per riconoscere ciò che è estraneo. L'effetto sull'applicazione è contenuto, perché il modello è usato solo per commentare le schede Open Food Facts e non per scegliere i prezzi.
+La terza riga mostra il limite principale: alimenti come zucchine, pancetta o yogurt vengono quasi sempre assegnati a uno dei 14 ingredienti. Il modello confronta solo gruppi di lettere: \q{Zucchine 1kg} ottiene 0,56 con lo zucchero, più di quanto \q{Passata Mutti} ottenga con il pomodoro (0,27). Alzare la soglia di 0,08 quindi non basta. L'effetto sull'applicazione è contenuto, perché il modello è usato solo per commentare le schede Open Food Facts e non per scegliere i prezzi.
 
 \section{Analisi dei prezzi reali}
 Abbiamo esaminato le 322 offerte raccolte online dall'applicazione in 24 ricerche tra il 29 e il 30 dicembre. Provengono da 181 venditori diversi, ma nessuna da Famila, Conad o MD. Di conseguenza, con i dati raccolti il filtro sul raggio non esclude alcun negozio e la distanza risulta non disponibile. Alcune offerte provengono da venditori online di altre città o Paesi, e le spese di spedizione non sono considerate.
@@ -323,7 +323,7 @@ Gli sviluppi futuri, in ordine di priorità, sono:
 \item Prezzi dei supermercati fisici: un contratto con il gestore di CosiComodo permetterebbe di ottenere le chiavi per i listini di Famila e Dok, sempre aggiornati. Andrà scritto il modulo che interroga il nuovo servizio; il resto dell'applicazione può restare in gran parte invariato. Conad e MD non fanno parte di CosiComodo e richiedono accordi separati.
 \item Distanza nell'ottimizzazione: percorsi pedonali reali e priorità prezzo/distanza scelta dall'utente.
 \item Prestazioni: ricerche in parallelo, aggiornamento periodico dei prezzi e tempi di risposta più brevi per lo Chef AI.
-\item Abbinamento: soglia calibrata su un insieme annotato a mano, con prodotti estranei, e uso del modello anche nella scelta dei prezzi.
+\item Abbinamento: un insieme annotato a mano che comprenda prodotti estranei, una tecnica che consideri il significato delle parole e uso del modello anche nella scelta dei prezzi.
 \item Dispensa e catalogo: quantità disponibili, più ricette, sostituzione dei prodotti mancanti.
 \item Prova con gli utenti: una volta collegati i listini locali, misura del tempo di completamento con 10 studenti, come previsto da RNF-2.
 \end{enumerate}
