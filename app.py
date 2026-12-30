@@ -38,7 +38,7 @@ if not S.get("_pulizia_rnf9"):
     db.pulisci_sessioni_scadute(30)
     S._pulizia_rnf9 = True
 scelte_var = {i: S.setdefault(f"p_var_{i}", v[0]) for i, v in db.VARIANTI.items()}
-chiave = S.get("p_serp") or segreto("SERPAPI_KEY")
+chiave = (segreto("SERPAPI_KEY") or "").strip()
 
 cache_date:set[str] = set() 
 errori_cerca: set[str] = set()
@@ -212,19 +212,17 @@ elif page == 2:
     for k, (i, v) in enumerate(db.VARIANTI.items()):
         with col[k % 2].container(border=True):
             st.selectbox(f"{emoji(i)} {i.capitalize()}", v, key=f"p_var_{i}")
-    if not segreto("SERPAPI_KEY"):
-        st.text_input("Chiave SerpApi (serve per tutti i prezzi)", type="password", key="p_serp")
     st.multiselect("🏠 Già in dispensa", sorted(INFO), key="p_disp")
     st.caption("Controlla sempre le etichette per gli allergeni.")
     avanti("Trova le ricette →", 3)
 elif page == 3:
-    if not chiave: st.warning("Inserisci la chiave SerpApi nella schermata Ingredienti.")
+    if not chiave: st.warning("Servizio prezzi non configurato al momento.")
     cache_date.clear()
     errori_cerca.clear()
     top = classifica()
     st.header("Le migliori per te")
     if cache_date: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(sorted(cache_date))}).")
-    if not top: st.warning("Nessuna ricetta disponibile: controlla filtri, chiave SerpApi e offerte trovate.")
+    if not top: st.warning("Nessuna ricetta disponibile: controlla i filtri e riprova.")
     for g in top:
         with st.container(border=True):
             st.markdown(f"<div style='font-size:34px'>{' '.join(emoji(i) for i in g['r']['dosi'])}</div>", unsafe_allow_html=True)
@@ -256,10 +254,12 @@ elif page == 5:
         st.caption("Tempi indicativi: segui quelli sulla confezione. Cambiando passo il timer si azzera.")
         st.iframe(html_guida(RICETTE[r]["passi"]), height=330)
 elif page == 6:
-    gem = segreto("GEMINI_API_KEY")
+    st.header("Chef AI ✨")
+    gem = (segreto("GEMINI_API_KEY") or "").strip()
     q = st.text_input("Cosa ti va oggi?", placeholder="es. pasta veloce con zucchine")
     if st.button("Genera ricetta", type="primary", width="stretch"):
-        if not (sv.GENAI_DISPONIBILE and gem and q.strip()): st.warning("Servono una richiesta e la chiave Gemini.")
+        if not q.strip(): st.warning("Scrivi cosa ti va di cucinare.")
+        elif not (sv.GENAI_DISPONIBILE and gem): st.warning("Chef AI non configurato al momento.")
         else:
             try:
                 with st.spinner("Lo chef sta pensando…"):
@@ -270,14 +270,14 @@ elif page == 6:
         st.caption("Ricetta generata da AI: controlla gli allergeni. Quantità stimate (80 g, 100 ml o 1 pezzo a porzione).")
         d = {i: S.p_porz * {"g":80,"ml":100,"pz":1}[INFO.get(i, ("","g"))[1]] for i in r["ingredienti"] if i not in dispensa}
         spesa(d, "ai")
-        if r.get("passaggi"): st.iframe(html_guida([{"testo":p,"sec":0} for p in r["passaggi"]]), height=330)
+        if r.get("passaggi"): st.iframe(html_guida(r["passaggi"]), height=330)
 else:
     st.header("Confronta un prodotto")
     i = st.selectbox("Prodotto", list(INFO), format_func=lambda i: f"{emoji(i)} {nome(i)}")
     ff = {n: o for n, o in cerca(i).items() if entro_raggio(n)}
     dc = sorted({o["data_cache"] for o in ff.values() if o.get("data_cache")})
     if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
-    if not ff: st.info("Nessuna offerta online trovata (controlla la chiave SerpApi).")
+    if not ff: st.info("Nessuna offerta online trovata al momento.")
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):
             st.markdown(f"**🏪 {n}** · {o['prezzo']:.2f} € · {unitario(i,o)}")
