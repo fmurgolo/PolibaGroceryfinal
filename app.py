@@ -73,7 +73,8 @@ page = S.page
 if page:
     c = st.columns(5)
     for k, (col, ic) in enumerate(zip(c, ["🏠","✨","🔍","🛒","🍳"])):
-        col.button(ic, key=f"nav{k}", on_click=vai, args=([0,6,7,4,5][k],), help=PAGINE[[0,6,7,4,5][k]], width="stretch")
+                p = [0,6,7,4,5][k]
+        col.button(f"{ic} {PAGINE[p]}", key=f"nav{k}", on_click=vai, args=(p,), width="stretch")
 if 1 <= page <= 5: st.progress(page / 5, text=f"Passo {page} di 5 · {PAGINE[page]}")
 
 w = [S.p_w1, S.p_w2, S.p_w3]; pesi = [x / (sum(w) or 1) for x in w]
