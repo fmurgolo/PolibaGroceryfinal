@@ -255,7 +255,7 @@ elif page == 5:
         st.caption("Tempi indicativi: segui quelli sulla confezione. Cambiando passo il timer si azzera.")
         st.iframe(html_guida(RICETTE[r]["passi"]), height=330)
 elif page == 6:
-        gem = segreto("GEMINI_API_KEY")
+    gem = segreto("GEMINI_API_KEY")
     gem = g_in or segreto("GEMINI_API_KEY")
     q = st.text_input("Cosa ti va oggi?", placeholder="es. pasta veloce con zucchine")
     if st.button("Genera ricetta", type="primary", width="stretch"):
