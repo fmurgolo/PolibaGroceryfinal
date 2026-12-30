@@ -1,11 +1,11 @@
 """Interfaccia Streamlit a schermate."""
 import re, time
-import requests
+from concurrent.futures import ThreadPoolExecutor
 import streamlit as st
 import database as db, optimizer as op, servizi as sv
 from ai_matcher import abbina
-from guida import html_guida
-from prezzi_online import offerte
+from guida import collega_ingredienti, html_guida
+from prezzi_online import prova_offerte
 
 st.set_page_config(page_title="PolibaGroceryASSISTANT", page_icon="🥗", layout="centered")
 st.markdown("""<style>
@@ -26,7 +26,7 @@ S = st.session_state
 for k in list(S):                      # mantiene le scelte cambiando schermata
     if k.startswith(("p_", "s_")): S[k] = S[k]
 base = dict(page=0, cap="70125", p_cap="70125", p_porz=2, p_veg=False, p_vegana=False, p_evita=[], p_tempo=40,
-            p_cat=[], p_disp=[], p_prio="Bilanciata", p_raggio=1200, p_nmax=2, p_eur=0.1, p_w1=.5, p_w2=.2, p_w3=.3)
+            p_cat=[], p_disp=[], p_prio="Compromesso", p_raggio=1200, p_nmax=2, p_w1=.5, p_w2=.2, p_w3=.3)
 for k, v in base.items(): S.setdefault(k, v)
 
 def segreto(n: str, d: str = "") -> str:
@@ -42,39 +42,43 @@ chiave = (segreto("SERPAPI_KEY") or "").strip()
 
 cache_date:set[str] = set() 
 errori_cerca: set[str] = set()
-memo_cerca: dict[tuple, dict[str, dict]] = {}  # vale per un solo ricaricamento della pagina
-PAUSA_ERRORE = 60  # secondi senza nuove ricerche online dopo un errore di rete
+memo_cerca: dict[str, dict[str, dict]] = {}  # offerte già cercate in questo ricaricamento della pagina
+PAUSA_ERRORE = 60  # secondi senza nuove ricerche online se il servizio non risponde
 
-def cerca(i: str, var: str | None = None, unita: str | None = None) -> dict[str, dict]:
-    k = (i, var if var is not None else scelte_var.get(i, ""), unita)
-    if k not in memo_cerca: memo_cerca[k] = _cerca(*k)
-    return memo_cerca[k]
+def unita(i: str) -> str: return INFO.get(i, ("", "g"))[1]
 
-def _cerca(i: str, v: str, unita: str | None) -> dict[str, dict]:
-    errore = bool(chiave) and time.time() < S.get("_pausa_online", 0)
-    if chiave and not errore:
-        try:
-            res = offerte(i, v, chiave, unita or INFO.get(i, ("", "g"))[1])
-            if res:
-                db.salva_prezzi(i, v, res)
-                return res
-        except requests.RequestException:
-            errore = True
-            S._pausa_online = time.time() + PAUSA_ERRORE
-        except (ValueError, KeyError):
-            errore = True
-    c = db.leggi_prezzi(i, v)
-    if c: cache_date.update(o["data_cache"] for o in c.values() if o.get("data_cache"))
-    elif errore and i not in errori_cerca:
-        errori_cerca.add(i)
-        st.error(f"Ricerca online non riuscita per {i}.")
-    return c
+def cerca_tutti(ingredienti: list[str]) -> None:
+    """Cerca online più ingredienti nello stesso momento e salva i risultati in memo_cerca."""
+    nuovi = [i for i in ingredienti if i not in memo_cerca]
+    if not nuovi: return
+    online = bool(chiave) and time.time() >= S.get("_pausa_online", 0)
+    risultati = [None] * len(nuovi)            # None = ricerca non riuscita
+    if online:
+        with ThreadPoolExecutor(max_workers=14) as gruppo:
+            risultati = list(gruppo.map(lambda i: prova_offerte(i, scelte_var.get(i, ""), chiave, unita(i)), nuovi))
+        if all(r is None for r in risultati): S._pausa_online = time.time() + PAUSA_ERRORE
+    for i, trovate in zip(nuovi, risultati):
+        variante = scelte_var.get(i, "")
+        if trovate:
+            db.salva_prezzi(i, variante, trovate)
+            memo_cerca[i] = trovate
+            continue
+        memo_cerca[i] = salvate = db.leggi_prezzi(i, variante)   # ultimi prezzi salvati
+        cache_date.update(o["data_cache"] for o in salvate.values() if o.get("data_cache"))
+        if chiave and trovate is None and not salvate: errori_cerca.add(i)
+
+def cerca(i: str) -> dict[str, dict]:
+    cerca_tutti([i])
+    return memo_cerca[i]
+
+def avvisa_errori() -> None:
+    if errori_cerca: st.error(f"Ricerca online non riuscita per: {', '.join(sorted(errori_cerca))}.")
 
 def vai(p: int) -> None: S.page = p
 def emoji(i: str) -> str: return INFO.get(i, ("🛒",))[0]
 def nome(i: str) -> str: return f"{i} {scelte_var[i]}" if i in scelte_var else i
 def unitario(i: str, o: dict) -> str:
-    u = INFO.get(i, ("", "g"))[1]
+    u = unita(i)
     return f"{o['prezzo']/o['formato']:.2f} €/pz" if u == "pz" else f"{o['prezzo']/o['formato']*1000:.2f} €/{'l' if u=='ml' else 'kg'}"
 
 PAGINE = ["Home","Preferenze","Ingredienti","Ricette","Spesa","Cucina","Chef AI","Prodotti"]
@@ -87,7 +91,8 @@ if page:
 if 1 <= page <= 5: st.progress(page / 5, text=f"Passo {page} di 5 · {PAGINE[page]}")
 
 w = [S.p_w1, S.p_w2, S.p_w3]; pesi = [x / (sum(w) or 1) for x in w]
-dispensa = set(S.p_disp)
+SCORTA = {"g": 500, "ml": 500, "pz": 6}   # quantità proposta quando si aggiunge un ingrediente in dispensa
+scorte = {i: S.setdefault(f"p_q_{i}", SCORTA[unita(i)]) for i in S.p_disp}
 def link_sicuro(url: str) -> str:
     u = (url or "").strip()
     if not u.startswith(("https://", "http://")):
@@ -97,12 +102,18 @@ def link_sicuro(url: str) -> str:
 
 def titolo_sicuro(testo: str) -> str:
     return re.sub(r"\s+", " ", (testo or "")).replace("[", "(").replace("]", ")").strip() or "Offerta"
+
+def togli_scorte(dosi: dict[str, float]) -> dict[str, float]:
+    """Toglie dalle quantità necessarie quello che c'è già in casa."""
+    return {i: q - scorte.get(i, 0) for i, q in dosi.items() if q > scorte.get(i, 0)}
+
 def dosi_di(nomi: list[str]) -> dict[str, float]:
+    """Quantità da comprare per le ricette scelte."""
     dosi = {}
     for n in nomi:
         for i, q in RICETTE[n]["dosi"].items():
-            if i not in dispensa: dosi[i] = dosi.get(i, 0) + q * S.p_porz
-    return dosi
+            dosi[i] = dosi.get(i, 0) + q * S.p_porz
+    return togli_scorte(dosi)
 
 def distanza_m(n: str) -> int | None:
     if n not in db.NEGOZI:
@@ -117,24 +128,45 @@ def entro_raggio(n: str) -> bool:
     d = distanza_m(n)
     return d is None or d <= S.p_raggio
 
+def chilometri(costi: dict[str, dict[str, float]]) -> dict[str, float]:
+    """Distanza di ogni negozio. Se non è nota vale come il più lontano ammesso dal raggio."""
+    negozi = {n for prezzi in costi.values() for n in prezzi}
+    return {n: (S.p_raggio if distanza_m(n) is None else distanza_m(n)) / 1000 for n in negozi}
+
 def costi_di(dosi: dict[str, float]) -> tuple[dict, dict]:
+    cerca_tutti(list(dosi))
     trovate = {i: {n: o for n, o in cerca(i).items() if entro_raggio(n)} for i in dosi}
     return trovate, {i: {n: op.costo(o, dosi[i]) for n, o in f.items()} for i, f in trovate.items()}
 
+def compatibile(r: dict) -> bool:
+    """Vero se la ricetta rispetta dieta, allergeni e tempo."""
+    presenti = db.allergeni(r["dosi"], scelte_var)
+    if S.p_veg and not r["vegetariana"]: return False
+    if S.p_vegana and (not r["vegana"] or presenti & db.NON_VEGANI): return False
+    if presenti & set(S.p_evita): return False
+    return r["tempo"] <= S.p_tempo
+
 def classifica() -> list[dict]:
+    """Le cinque ricette con il punteggio più alto."""
+    adatte = {n: r for n, r in RICETTE.items() if compatibile(r)}
+    cerca_tutti(sorted({i for n in adatte for i in dosi_di([n])}))
     out = []
-    for n, r in RICETTE.items():
-        presenti = db.allergeni(r["dosi"], scelte_var)
-        if (S.p_veg and not r["vegetariana"]) or r["tempo"] > S.p_tempo or presenti & set(S.p_evita) \
-           or (S.p_vegana and (not r["vegana"] or presenti & db.NON_VEGANI)): continue
-        d = dosi_di([n]); res = op.combina(costi_di(d)[1], S.p_nmax) if d else ({}, 0.0, True)
-        if res:
-            pref = .5 * (not S.p_cat or r["categoria"] in S.p_cat) + .5 * (1 - r["tempo"] / S.p_tempo)
-            out.append(dict(nome=n, r=r, spesa=res[1], pref=pref, disp=1 - len(d) / len(r["dosi"])))
+    for n, r in adatte.items():
+        dosi = dosi_di([n])
+        if dosi:
+            costi = costi_di(dosi)[1]
+            res = op.combina(costi, S.p_nmax, chilometri(costi), op.PRIORITA[S.p_prio])
+            if not res: continue               # manca il prezzo di un ingrediente
+            euro = res[1]
+        else: euro = 0.0                       # in casa c'è già tutto
+        categoria = 1 if not S.p_cat or r["categoria"] in S.p_cat else 0
+        velocita = 1 - r["tempo"] / S.p_tempo
+        out.append(dict(nome=n, r=r, spesa=euro, pref=(categoria + velocita) / 2, disp=1 - len(dosi) / len(r["dosi"])))
     if out:
-        lo, hi = min(g["spesa"] for g in out), max(g["spesa"] for g in out)
+        minimo, massimo = min(g["spesa"] for g in out), max(g["spesa"] for g in out)
         for g in out:
-            g["score"] = pesi[0] * (1 - (g["spesa"] - lo) / ((hi - lo) or 1)) + pesi[1] * g["pref"] + pesi[2] * g["disp"]
+            risparmio = 1 - (g["spesa"] - minimo) / ((massimo - minimo) or 1)   # 1 = la più economica
+            g["score"] = pesi[0] * risparmio + pesi[1] * g["pref"] + pesi[2] * g["disp"]
     return sorted(out, key=lambda g: g["score"], reverse=True)[:5]
 
 def scelte(top: list[dict] | None = None) -> list[str]:
@@ -151,40 +183,38 @@ def spesa(dosi: dict[str, float], key: str) -> None:
             + ", ".join(nome(i) for i in mancanti)
             + ". Prova ad ampliare il raggio a piedi o a verificare il prodotto in negozio."
         )
-    res = op.combina({i: c for i, c in costi.items() if c}, S.p_nmax)
-    if not res: return
-    ass, totale, entro = res
-    st.metric("Totale", f"{totale:.2f} €")
-    podio = op.podio_soluzioni({i: c for i, c in costi.items() if c})
-    comoda = podio.get("Comoda")
-    base_singolo = comoda[1] if (comoda and comoda[2]) else None
-    cols = st.columns(3)
-    for col, etichetta in zip(cols, ("Comoda", "Bilanciata", "Economica")):
-        voce = podio.get(etichetta)
-        if voce and (voce[2] or etichetta == "Economica"):
-            negozi_usati = ", ".join(sorted(set(voce[0].values())))
-            delta = (base_singolo - voce[1]) if (base_singolo is not None and etichetta != "Comoda") else 0.0
-            col.metric(
-                etichetta,
-                f"{voce[1]:.2f} €",
-                delta=f"-{delta:.2f} €" if delta > 0.005 else None,
-                delta_color="inverse",
-            )
-            col.caption(negozi_usati if voce[2] else f"{negozi_usati} (>3)")
-        else:
-            col.metric(etichetta, "n/d")
-    if not entro: st.info(f"Impossibile restare entro {S.p_nmax} supermercati: mostro il più economico per ogni prodotto.")
-    for n in sorted(set(ass.values())):
+    avvisa_errori()
+    acquistabili = {i: c for i, c in costi.items() if c}
+    if not acquistabili: return
+    proposte = op.soluzioni(acquistabili, S.p_nmax, chilometri(acquistabili))
+    un_negozio = proposte["Comoda"][1] if proposte["Comoda"][2] else None    # costo in un solo negozio
+    for col, (nome_sol, (scelta, euro, entro)) in zip(st.columns(3), proposte.items()):
+        risparmio = un_negozio - euro if un_negozio is not None else 0
+        if not entro and nome_sol != "Economica": col.metric(nome_sol, "n/d", help="Servono più negozi per trovare tutto")
+        else: col.metric(nome_sol, f"{euro:.2f} €", delta=f"-{risparmio:.2f} €" if risparmio > 0.005 else None, delta_color="inverse")
+    # si apre la soluzione che corrisponde alla priorità scelta, se esiste
+    possibili = [s for s, (_, _, entro) in proposte.items() if entro] or ["Economica"]
+    iniziale = {"Spendere meno": "Economica", "Compromesso": "Bilanciata", "Camminare meno": "Comoda"}[S.p_prio]
+    k = f"p_sol_{key}_{S.p_prio}"
+    if S.get(k) not in possibili: S[k] = iniziale if iniziale in possibili else possibili[0]
+    vista = st.radio("Quale soluzione vuoi vedere?", possibili, key=k, horizontal=True)
+    scelta, euro, entro = proposte[vista]
+    if not entro: st.info("Il numero di negozi scelto non basta per trovare tutto: mostro il più economico per ogni prodotto.")
+    quanti = len(set(scelta.values()))
+    note = [d for n in set(scelta.values()) if (d := distanza_m(n)) is not None]
+    st.markdown(f"**{vista}: {euro:.2f} € in {quanti} {'negozio' if quanti == 1 else 'negozi'}**" + (f" · {sum(note)} m in tutto dal CAP {S.cap}" if note else ""))
+    for n in sorted(set(scelta.values())):
         with st.container(border=True):
             st.markdown(f"### 🏪 {n}")
-            d = db.NEGOZI.get(n)
             dist = distanza_m(n)
-            st.caption(f"{d['indirizzo']} · {dist} m dal CAP {S.cap}" if d and dist is not None else "Distanza non disponibile")
-            for i, dove in ass.items():
-                if dove == n:
-                    o = trovate[i][n]
-                    st.checkbox(f"{emoji(i)} **{nome(i)}** · {costi[i][n]:.2f} € · {unitario(i,o)}", key=f"s_{key}{n}{i}")
-                    st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
+            st.caption(f"{db.NEGOZI[n]['indirizzo']} · {dist} m dal CAP {S.cap}" if dist is not None else "Venditore online, distanza non disponibile")
+            for i in [i for i, dove in scelta.items() if dove == n]:
+                o = trovate[i][n]
+                st.checkbox(f"{emoji(i)} **{nome(i)}** · {costi[i][n]:.2f} € · {unitario(i,o)}", key=f"s_{key}{n}{i}")
+                st.caption(f"[{titolo_sicuro(o['titolo'])}]({link_sicuro(o['link'])}) · {o['prezzo']:.2f} € a confezione")
+            assenti = [nome(i) for i in dosi if n not in trovate[i]]
+            if assenti: st.caption(f"Non trovati in questo negozio: {', '.join(assenti)}")
+
 def avanti(testo: str, p: int, **kw) -> None:
     st.button(testo, type="primary", on_click=vai, args=(p,), width="stretch", **kw)
 
@@ -213,6 +243,7 @@ elif page == 1:
         st.slider("Raggio a piedi dal tuo CAP (m)", 200, 2000, step=50, key="p_raggio")
         st.caption("Il raggio filtra i negozi mappati (Famila, Conad, MD) in base alla distanza dal CAP inserito; i venditori online restano visibili.")
         st.slider("Supermercati massimi", 1, 3, key="p_nmax")
+        st.radio("Cosa conta di più?", list(op.PRIORITA), key="p_prio", horizontal=True)
         for k, n in (("p_w1","Costo"),("p_w2","Preferenze"),("p_w3","Dispensa")): st.slider(f"Peso {n}", 0.0, 1.0, step=0.05, key=k)
     avanti("Continua →", 2)
 elif page == 2:
@@ -223,6 +254,8 @@ elif page == 2:
         with col[k % 2].container(border=True):
             st.selectbox(f"{emoji(i)} {i.capitalize()}", v, key=f"p_var_{i}")
     st.multiselect("🏠 Già in dispensa", sorted(INFO), key="p_disp")
+    for i in S.p_disp:
+        st.number_input(f"{emoji(i)} Quanto ne hai? {i.capitalize()} ({unita(i)})", min_value=0, step=1 if unita(i) == "pz" else 50, key=f"p_q_{i}")
     st.caption("Controlla sempre le etichette per gli allergeni.")
     avanti("Trova le ricette →", 3)
 elif page == 3:
@@ -232,6 +265,7 @@ elif page == 3:
     top = classifica()
     st.header("Le migliori per te")
     if cache_date: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(sorted(cache_date))}).")
+    avvisa_errori()
     if not top: st.warning("Nessuna ricetta disponibile: controlla i filtri e riprova.")
     for g in top:
         with st.container(border=True):
@@ -262,7 +296,8 @@ elif page == 5:
         r = st.selectbox("Cosa cucini ora?", scelte())
         st.write(" · ".join(f"{emoji(i)} {nome(i)}" for i in RICETTE[r]["dosi"]))
         st.caption("Tempi indicativi: segui quelli sulla confezione. Cambiando passo il timer si azzera.")
-        st.iframe(html_guida(RICETTE[r]["passi"]), height=330)
+        dosi = {i: f"{nome(i)} {q * S.p_porz:g} {unita(i)}" for i, q in RICETTE[r]["dosi"].items()}
+        st.iframe(html_guida(collega_ingredienti(RICETTE[r]["passi"], dosi)), height=370)
 elif page == 6:
     st.header("Chef AI ✨")
     gem = (segreto("GEMINI_API_KEY") or "").strip()
@@ -273,7 +308,7 @@ elif page == 6:
         else:
             try:
                 with st.spinner("Lo chef sta pensando…"):
-                    S.ricetta_ai = r = sv.genera_ricetta_ai(gem, q, dispensa, S.p_veg, S.p_evita, S.p_tempo, S.p_vegana)
+                    S.ricetta_ai = r = sv.genera_ricetta_ai(gem, q, set(S.p_disp), S.p_veg, S.p_evita, S.p_tempo, S.p_vegana)
             except Exception as e: st.error(f"Lo Chef AI non risponde in questo momento. Riprova tra poco. ({type(e).__name__})")
     if r := S.get("ricetta_ai"):
         st.subheader(r["nome"]); st.write(r.get("descrizione", ""))
@@ -281,15 +316,17 @@ elif page == 6:
         conflitti = db.allergeni(r["ingredienti"], scelte_var) & vietati
         if conflitti: st.error(f"Attenzione: la ricetta non rispetta le tue preferenze ({', '.join(sorted(conflitti))}). Generane un'altra.")
         st.caption("Ricetta generata da AI: controlla gli allergeni. Quantità stimate (80 g, 100 ml o 1 pezzo a porzione).")
-        d = {i: S.p_porz * {"g":80,"ml":100,"pz":1}[INFO.get(i, ("","g"))[1]] for i in r["ingredienti"] if i not in dispensa}
-        spesa(d, "ai")
-        if r.get("passaggi"): st.iframe(html_guida(r["passaggi"]), height=330)
+        d = togli_scorte({i: S.p_porz * {"g":80,"ml":100,"pz":1}[unita(i)] for i in r["ingredienti"]})
+        if d: spesa(d, "ai")
+        else: st.success("Hai già tutto in dispensa 🎉")
+        if r.get("passaggi"): st.iframe(html_guida(collega_ingredienti(r["passaggi"], {i: nome(i) for i in r["ingredienti"]})), height=370)
 else:
     st.header("Confronta un prodotto")
     i = st.selectbox("Prodotto", list(INFO), format_func=lambda i: f"{emoji(i)} {nome(i)}")
     ff = {n: o for n, o in cerca(i).items() if entro_raggio(n)}
     dc = sorted({o["data_cache"] for o in ff.values() if o.get("data_cache")})
     if dc: st.warning(f"Ultimi prezzi salvati in cache locale ({', '.join(dc)}).")
+    avvisa_errori()
     if not ff: st.info("Nessuna offerta online trovata al momento.")
     for n, o in sorted(ff.items(), key=lambda x: x[1]["prezzo"] / x[1]["formato"]):
         with st.container(border=True):

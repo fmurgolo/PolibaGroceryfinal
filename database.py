@@ -26,9 +26,9 @@ RICETTE = {
  "Risotto al parmigiano": _r("Primo",30,True,False,["lattosio"],{"riso":80,"burro":15,"parmigiano":25,"cipolla":40},[
    ("Trita la cipolla e falla appassire in metà burro.",300),("Tosta il riso.",120),("Cuoci aggiungendo acqua calda salata poco alla volta.",1020),("Manteca con burro e parmigiano e lascia riposare.",120)]),
  "Frittata di patate": _r("Secondo",30,True,False,["uova"],{"uova":2,"patate":150,"cipolla":40,"olio":10},[
-   ("Taglia sottili patate e cipolla.",0),("Cuocile in padella coperta.",900),("Unisci le uova sbattute e cuoci il primo lato.",360),("Gira e completa la cottura.",240)]),
+   ("Taglia sottili patate e cipolla.",0),("Cuocile con l'olio in padella coperta.",900),("Unisci le uova sbattute e cuoci il primo lato.",360),("Gira e completa la cottura.",240)]),
  "Pane e frittata": _r("Secondo",15,True,False,["glutine","uova"],{"uova":2,"pane":100,"olio":8},[
-   ("Sbatti le uova con un pizzico di sale.",0),("Cuoci il primo lato.",240),("Gira e cuoci ancora.",120),("Farcisci il pane.",0)]),
+   ("Sbatti le uova con un pizzico di sale.",0),("Scalda l'olio e cuoci il primo lato.",240),("Gira e cuoci ancora.",120),("Farcisci il pane.",0)]),
  "Riso e tonno": _r("Secondo",20,False,False,["pesce"],{"riso":80,"tonno":80,"olio":8},[
    ("Porta a ebollizione l'acqua salata.",480),("Cuoci il riso.",720),("Scola e condisci con tonno e olio.",0)]),
  "Riso, patate e cipolla": _r("Primo",30,True,True,[],{"riso":80,"patate":120,"cipolla":40,"olio":10},[

@@ -1,6 +1,7 @@
 """Prezzi delle tipologie, presi da Google Shopping. Nessun prezzo viene inventato."""
 import math
 import re
+import requests
 import servizi as sv
 
 MISURE = {
@@ -72,6 +73,14 @@ def pertinente(titolo: str, ing: str, var: str) -> bool:
         re.search(rf"\b{re.escape(p)}\b" if len(p) <= 4 else rf"\b{re.escape(p[:-1])}", t)
         for p in parole
     )
+
+
+def prova_offerte(ing: str, var: str, chiave: str, unita: str) -> dict[str, dict] | None:
+    """Come offerte(), ma restituisce None se il servizio non risponde."""
+    try:
+        return offerte(ing, var, chiave, unita)
+    except (requests.RequestException, ValueError, KeyError):
+        return None
 
 
 def offerte(ing: str, var: str, chiave: str, unita: str) -> dict[str, dict]:
