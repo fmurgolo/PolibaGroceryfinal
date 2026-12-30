@@ -256,7 +256,6 @@ elif page == 5:
         st.iframe(html_guida(RICETTE[r]["passi"]), height=330)
 elif page == 6:
     gem = segreto("GEMINI_API_KEY")
-    gem = g_in or segreto("GEMINI_API_KEY")
     q = st.text_input("Cosa ti va oggi?", placeholder="es. pasta veloce con zucchine")
     if st.button("Genera ricetta", type="primary", width="stretch"):
         if not (sv.GENAI_DISPONIBILE and gem and q.strip()): st.warning("Servono una richiesta e la chiave Gemini.")
