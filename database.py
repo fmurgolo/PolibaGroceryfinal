@@ -7,7 +7,7 @@ from pathlib import Path
 DB = Path(__file__).with_name("spesa.db")
 NEGOZI = {"Famila": {"indirizzo": "Via Re David", "distanza_m": 350},
           "Conad": {"indirizzo": "Via Amendola", "distanza_m": 600},
-          "MD": {"indirizzo": "Via Oberdan", "distanza_m": 1200}}
+          "MD": {"indirizzo": "Via Guglielmo Oberdan", "distanza_m": 1200}}
 INFO = {  # ingrediente: (emoji, unità). Prezzi online con cache locale degli ultimi reali.
  "pasta":("🍝","g"),"olio":("🫒","ml"),"pomodoro":("🍅","g"),"latte":("🥛","ml"),"uova":("🥚","pz"),
  "pane":("🍞","g"),"farina":("🌾","g"),"zucchero":("🍬","g"),"burro":("🧈","g"),"patate":("🥔","g"),
@@ -93,6 +93,7 @@ SICURE = {("pasta","senza glutine"),("pane","senza glutine"),("farina","di riso"
           ("latte","senza lattosio"),("latte","di riso"),("burro","senza lattosio"),("burro","vegetale")}
 
 EXTRA_ALLERGENE = {("pasta", "fresca all'uovo"): "uova"}
+NON_VEGANI = {"uova", "lattosio", "pesce"}
 
 def allergeni(dosi: dict, scelte: dict[str, str]) -> set[str]:
     out = {ALLERGENE[i] for i in dosi if i in ALLERGENE and (i, scelte.get(i)) not in SICURE}

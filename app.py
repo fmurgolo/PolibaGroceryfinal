@@ -42,17 +42,26 @@ chiave = (segreto("SERPAPI_KEY") or "").strip()
 
 cache_date:set[str] = set() 
 errori_cerca: set[str] = set()
+memo_cerca: dict[tuple, dict[str, dict]] = {}  # vale per un solo ricaricamento della pagina
+PAUSA_ERRORE = 60  # secondi senza nuove ricerche online dopo un errore di rete
 
 def cerca(i: str, var: str | None = None, unita: str | None = None) -> dict[str, dict]:
-    v = var if var is not None else scelte_var.get(i, "")
-    errore = False
-    if chiave:
+    k = (i, var if var is not None else scelte_var.get(i, ""), unita)
+    if k not in memo_cerca: memo_cerca[k] = _cerca(*k)
+    return memo_cerca[k]
+
+def _cerca(i: str, v: str, unita: str | None) -> dict[str, dict]:
+    errore = bool(chiave) and time.time() < S.get("_pausa_online", 0)
+    if chiave and not errore:
         try:
             res = offerte(i, v, chiave, unita or INFO.get(i, ("", "g"))[1])
             if res:
                 db.salva_prezzi(i, v, res)
                 return res
-        except (requests.RequestException, ValueError, KeyError):
+        except requests.RequestException:
+            errore = True
+            S._pausa_online = time.time() + PAUSA_ERRORE
+        except (ValueError, KeyError):
             errore = True
     c = db.leggi_prezzi(i, v)
     if c: cache_date.update(o["data_cache"] for o in c.values() if o.get("data_cache"))
@@ -115,8 +124,9 @@ def costi_di(dosi: dict[str, float]) -> tuple[dict, dict]:
 def classifica() -> list[dict]:
     out = []
     for n, r in RICETTE.items():
-        if (S.p_veg and not r["vegetariana"]) or (S.p_vegana and not r["vegana"]) or r["tempo"] > S.p_tempo \
-           or db.allergeni(r["dosi"], scelte_var) & set(S.p_evita): continue
+        presenti = db.allergeni(r["dosi"], scelte_var)
+        if (S.p_veg and not r["vegetariana"]) or r["tempo"] > S.p_tempo or presenti & set(S.p_evita) \
+           or (S.p_vegana and (not r["vegana"] or presenti & db.NON_VEGANI)): continue
         d = dosi_di([n]); res = op.combina(costi_di(d)[1], S.p_nmax) if d else ({}, 0.0, True)
         if res:
             pref = .5 * (not S.p_cat or r["categoria"] in S.p_cat) + .5 * (1 - r["tempo"] / S.p_tempo)
@@ -200,8 +210,8 @@ elif page == 1:
         st.slider("⏱ Tempo massimo (min)", 15, 60, step=5, key="p_tempo")
         st.multiselect("Categorie preferite", ["Primo","Secondo","Dolce"], key="p_cat")
     with st.expander("🚶 Spostamenti e punteggio"):
-        st.slider("Raggio a piedi dal Campus (m)", 200, 2000, step=50, key="p_raggio")
-        st.caption("Il raggio filtra i negozi mappati vicino al Campus (Famila, Conad, MD); i venditori online restano visibili.")
+        st.slider("Raggio a piedi dal tuo CAP (m)", 200, 2000, step=50, key="p_raggio")
+        st.caption("Il raggio filtra i negozi mappati (Famila, Conad, MD) in base alla distanza dal CAP inserito; i venditori online restano visibili.")
         st.slider("Supermercati massimi", 1, 3, key="p_nmax")
         for k, n in (("p_w1","Costo"),("p_w2","Preferenze"),("p_w3","Dispensa")): st.slider(f"Peso {n}", 0.0, 1.0, step=0.05, key=k)
     avanti("Continua →", 2)
