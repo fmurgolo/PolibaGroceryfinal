@@ -21,6 +21,11 @@ OFF_CATEGORIE = {
 }
 
 
+def solo_testo(s: str, massimo: int = 200) -> str:
+    """Toglie i simboli con cui un testo esterno potrebbe inserire link, immagini o codice nella pagina."""
+    return re.sub(r"\s+", " ", re.sub(r"[\[\]<>`*_#|$\\]", " ", str(s or ""))).strip()[:massimo]
+
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def query_google_shopping(prodotto: str, _serpapi_key: str) -> list[dict]:
     """Offerte di Google Shopping, ognuna con il proprio venditore."""
@@ -150,12 +155,12 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
             and dati["nome"].strip() and isinstance(dati.get("ingredienti"), list)):
         raise ValueError("Risposta di Gemini non nel formato atteso")
     ingredienti = list(dict.fromkeys(
-        i.lower().strip() for i in dati["ingredienti"] if isinstance(i, str) and i.strip()
+        solo_testo(i, 60).lower() for i in dati["ingredienti"][:25] if isinstance(i, str) and solo_testo(i)
     ))
     if not ingredienti:
         raise ValueError("Ricetta senza ingredienti")
-    dati["nome"] = dati["nome"].strip()
-    dati["descrizione"] = str(dati.get("descrizione") or "").strip()
+    dati["nome"] = solo_testo(dati["nome"], 100) or "Ricetta"
+    dati["descrizione"] = solo_testo(dati.get("descrizione"), 500)
     dati["ingredienti"] = ingredienti
     passi = dati.get("passaggi")
     norm = []

@@ -90,7 +90,7 @@ def offerte(ing: str, var: str, chiave: str, unita: str) -> dict[str, dict]:
         if not isinstance(o, dict):
             continue
         prezzo = o.get("prezzo")
-        venditore = (o.get("venditore") or "").strip()
+        venditore = sv.solo_testo(o.get("venditore"), 60)
         if not venditore or isinstance(prezzo, bool) or not isinstance(prezzo, (int, float)):
             continue
         if not math.isfinite(prezzo) or prezzo <= 0:

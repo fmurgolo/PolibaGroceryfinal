@@ -12,7 +12,7 @@ Serve Python 3.12 o successivo.
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-streamlit run app.py
+streamlit run app.py --server.address localhost
 ```
 
 Su Linux e macOS l'ambiente si attiva con `source .venv/bin/activate`.
@@ -25,6 +25,8 @@ Le chiavi non sono nel repository. Per prezzi online e Chef AI creare il file `.
 SERPAPI_KEY = "..."
 GEMINI_API_KEY = "..."
 ```
+
+Le chiavi sono personali: non vanno caricate su Git né condivise. Con `--server.address localhost` l'app è raggiungibile solo dal proprio computer, così altri sulla stessa rete non possono consumare le ricerche.
 
 Senza chiavi l'app si avvia, ma non può cercare nuovi prezzi né generare ricette.
 

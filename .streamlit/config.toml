@@ -4,3 +4,7 @@ primaryColor = "#002B49"
 backgroundColor = "#F7F9FC"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#1E2A33"
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
