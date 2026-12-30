@@ -88,15 +88,15 @@ Il lavoro è stato pianificato su 12 settimane, da ottobre a dicembre 2026, in q
 \begin{figure}[h]\centering\includegraphics[width=0.88\textwidth]{gantt.pdf}
 \caption{Diagramma di Gantt del 29 novembre 2026. In azzurro le attività allora svolte, in oro quelle previste.}\label{fig:gantt}\end{figure}
 
-Il codice della versione finale è gestito con Git in un repository condiviso su GitHub, con una revisione integrata tramite branch e \emph{pull request}. File con chiavi API, database locale e ambiente virtuale sono esclusi dal versionamento.
+Il codice della versione finale è gestito con Git in un repository condiviso su GitHub (\url{https://github.com/fmurgolo/PolibaGroceryfinal}), con una revisione integrata tramite branch e \emph{pull request}. File con chiavi API, database locale e ambiente virtuale sono esclusi dal versionamento.
 
 \section{Stima dei costi}
 Lo sforzo è stato stimato con COCOMO~II \cite{cocomo}, seguendo l'impostazione di Sommerville \cite{sommerville}. Con una dimensione prevista di 1,0~KSLOC, esponente $E=1{,}0536$ e prodotto dei moltiplicatori pari a $0{,}828$:
 \[ PM = 2{,}94\cdot(1{,}0)^{1{,}0536}\cdot 0{,}828 \approx 2{,}43 \text{ mesi-persona} \approx 370 \text{ ore}, \]
 cioè circa 15 ore a settimana a testa. A 25~€/ora il valore del lavoro sarebbe di 9.234~€. I costi operativi erano stimati in 21,50~€ al mese (258~€ l'anno) tra hosting, database, servizio AI e dominio.
 
-\paragraph{Consuntivo dimensionale.} Il codice finale conta 777 righe Python, escluse righe vuote e commenti. Rispetto alle 1.000 previste, l'errore relativo è
-\[ MRE = \frac{|777-1000|}{777} \approx 28{,}7\%. \]
+\paragraph{Consuntivo dimensionale.} Il codice finale conta 791 righe Python, escluse righe vuote e commenti. Rispetto alle 1.000 previste, l'errore relativo è
+\[ MRE = \frac{|791-1000|}{791} \approx 26{,}4\%. \]
 La sovrastima si spiega soprattutto con la rinuncia a un backend separato. La stima dei costi operativi, inoltre, non comprendeva SerpAPI, introdotto in seguito: è un servizio commerciale con un limite di ricerche e va considerato in un uso continuativo.
 
 \section{Metodo di verifica}
@@ -223,8 +223,10 @@ Le tre soluzioni si ottengono con limite 1 (Comoda), 2 (Bilanciata) e 3 (Economi
 \paragraph{Abbinamento.} \cod{ai\_matcher.py} rappresenta i 14 ingredienti, arricchiti con sinonimi, come vettori TF-IDF su sequenze da 3 a 5 caratteri. Questa scelta tollera plurali e piccole differenze di scrittura. Il prodotto è assegnato all'ingrediente più simile, oppure a nessuno se la similarità è inferiore a 0,08 o se compare una parola esclusa.
 \paragraph{Chef AI.} Il modello Gemini riceve una richiesta libera insieme a dieta, allergeni, tempo e dispensa, e restituisce un oggetto JSON con ingredienti e passaggi temporizzati. Il testo dell'utente è ripulito, limitato a 300 caratteri e separato dalle istruzioni; la risposta è controllata prima dell'uso. L'interfaccia invita comunque a verificare gli allergeni.
 
+Le prove dal vivo hanno portato a due correzioni. In una richiesta il servizio non ha risposto per oltre 90 secondi: ora l'applicazione interroga un modello veloce per al massimo 12 secondi e, se non risponde, un modello di riserva per al massimo 20, poi mostra un errore. In un'altra prova Gemini ha proposto parmigiano nonostante il vincolo sul lattosio: ora il programma ricontrolla dieta e allergeni sugli ingredienti che conosce e avvisa l'utente se non sono rispettati.
+
 \section{Guida di cottura}
-Ogni passaggio mostra istruzione e durata. Il timer gira interamente nel browser e calcola il tempo residuo dall'orario di fine, evitando di accumulare ritardi. Alla scadenza cambia colore ed emette un segnale acustico.
+Ogni passaggio mostra istruzione e durata; se non richiede un tempo, i comandi del timer sono nascosti. Il timer gira interamente nel browser e calcola il tempo residuo dall'orario di fine, evitando di accumulare ritardi. Alla scadenza cambia colore ed emette un segnale acustico.
 
 \chapter{Validazione}\label{cap:val}
 \section{Prove eseguite}
@@ -238,11 +240,13 @@ Filtro vegano & Pasta comune e pasta all'uovo & Ricetta esclusa solo con l'uovo\
 Negozi fisici & Offerte simulate di Famila, Conad e MD con raggio variabile & A 200 m nessuno, a 800 e 1.200 m solo Famila, a 2.000 m tutti e tre\\
 Rete assente & Ricerca online disattivata & Prezzi salvati, con avviso e data\\
 Tempo di calcolo & 50 classifiche con prezzi salvati & Mediana 0,06 s; 95\textsuperscript{o} percentile 0,20 s; massimo 0,25 s\\
-Timer & Chrome: avvio, pausa, reset, scadenza & Corretto; segnale visivo e audio attivati\\
+Timer & Chrome: avvio, pausa, reset, scadenza e passaggi senza durata di tutte le ricette & Corretto; segnale visivo e audio attivati\\
+Servizi reali & Percorso completo con SerpAPI e Gemini & Completato; prima classifica in 5,8 s, ricetta dello Chef AI in 8,4 s\\
+Ricetta AI non conforme & Ingredienti vietati simulati & Avviso mostrato\\
 Impaginazione & Chrome a 900 e 390 pixel di larghezza & Nessuno scorrimento orizzontale\\\bottomrule
 \end{tabular}\caption{Sintesi delle prove.}\end{table}
 
-Il tempo di calcolo non comprende la rete. Alla prima ricerca servono fino a 14 interrogazioni in sequenza, una per ingrediente, e il limite di 3 secondi non è garantito.
+Il tempo di calcolo non comprende la rete. Alla prima ricerca servono fino a 14 interrogazioni in sequenza, una per ingrediente: nella prova dal vivo la classifica è comparsa dopo 5,8 secondi, oltre i 3 previsti. Le ricerche successive degli stessi prodotti usano i risultati in memoria e restano sotto i 2 secondi.
 
 \begin{figure}[h]\centering
 \fbox{\includegraphics[width=0.26\textwidth]{mob_ricette.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_spesa.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_cucina.png}}
@@ -297,13 +301,13 @@ RS-5.3 & Dettaglio di ogni opzione & Parziale & Dettaglio completo solo per la s
 RS-5.4 & Articoli mancanti & Soddisfatto & Suggerisce di ampliare il raggio\\
 RS-6.1 & Passaggi e ingredienti & Parziale & Ingredienti indicati per ricetta, non per passaggio\\
 RS-6.2 & Timer & Soddisfatto & \\\midrule
-RNF-1 & Risposta entro 3 s & Parziale & Rispettato con prezzi salvati; rete non misurata\\
+RNF-1 & Risposta entro 3 s & Parziale & Rispettato con prezzi già in memoria; 5,8 s alla prima ricerca\\
 RNF-2 & Usabilità, 10 studenti & Non verificato & Prova rinviata alla disponibilità dei listini locali\\
 RNF-3 & Continuità del servizio & Parziale & Ripiego verificato; disponibilità del 99\% non misurata\\
 RNF-4 & Computer e smartphone & Soddisfatto & Provato su Chrome\\
 RNF-5 & Accuratezza $\geq$ 85\% & Soddisfatto & Sui prodotti in catalogo\\
-RNF-6 & API AI entro 5 s & Parziale & Errori gestiti, ma nessun limite di tempo per Gemini\\
-RNF-7 & Colori istituzionali & Soddisfatto & Il pulsante di avvio del timer è ancora verde\\
+RNF-6 & API AI entro 5 s & Parziale & Attesa limitata, ma fino a 12 s più 20 s di riserva\\
+RNF-7 & Colori istituzionali & Soddisfatto & Blu e oro in tutta l'interfaccia\\
 RNF-8 & Modularità & Soddisfatto & Sette moduli\\
 RNF-9 & Privacy & Soddisfatto & Nessun dato anagrafico; preferenze non salvate su disco\\
 \end{longtable}
@@ -318,7 +322,7 @@ Gli sviluppi futuri, in ordine di priorità, sono:
 \begin{enumerate}
 \item Prezzi dei supermercati fisici: un contratto con il gestore di CosiComodo permetterebbe di ottenere le chiavi per i listini di Famila e Dok, sempre aggiornati. Andrà scritto il modulo che interroga il nuovo servizio; il resto dell'applicazione può restare in gran parte invariato. Conad e MD non fanno parte di CosiComodo e richiedono accordi separati.
 \item Distanza nell'ottimizzazione: percorsi pedonali reali e priorità prezzo/distanza scelta dall'utente.
-\item Prestazioni: ricerche in parallelo, aggiornamento periodico dei prezzi e limite di 5 secondi per Gemini.
+\item Prestazioni: ricerche in parallelo, aggiornamento periodico dei prezzi e tempi di risposta più brevi per lo Chef AI.
 \item Abbinamento: soglia calibrata su un insieme annotato a mano, con prodotti estranei, e uso del modello anche nella scelta dei prezzi.
 \item Dispensa e catalogo: quantità disponibili, più ricette, sostituzione dei prodotti mancanti.
 \item Prova con gli utenti: una volta collegati i listini locali, misura del tempo di completamento con 10 studenti, come previsto da RNF-2.
