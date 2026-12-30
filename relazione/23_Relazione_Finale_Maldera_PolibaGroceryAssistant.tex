@@ -2,7 +2,7 @@
 \usepackage{fontspec}
 \usepackage[italian]{babel}
 \usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,booktabs,longtable,array,graphicx,xcolor,enumitem,titlesec,caption,subcaption,listings,tikz,microtype}
+\usepackage{amsmath,booktabs,longtable,array,graphicx,xcolor,enumitem,titlesec,caption,subcaption,listings,tikz,microtype,needspace}
 \usetikzlibrary{positioning,arrows.meta,fit}
 \definecolor{blu}{HTML}{002B49}\definecolor{oro}{HTML}{C59B27}
 \usepackage[hidelinks,pdftitle={Poliba Grocery Assistant - Relazione finale},pdfauthor={Elena Maldera, Francesco Murgolo}]{hyperref}
@@ -102,6 +102,7 @@ La sovrastima si spiega soprattutto con la rinuncia a un backend separato. La st
 \section{Metodo di verifica}
 Ogni requisito è stato confrontato con il codice e classificato come soddisfatto, parziale o non verificato. Le prove combinano casi costruiti appositamente, esecuzione automatica dell'interfaccia, prove in un browser reale e analisi dei prezzi raccolti online dall'applicazione. I dettagli sono nel Capitolo~\ref{cap:val}.
 
+\Needspace{10\baselineskip}
 \chapter{Requisiti, architettura e stack tecnologico}
 \section{Requisiti}
 La SRS definisce 6 requisiti utente, 18 requisiti di sistema e 9 requisiti non funzionali, organizzati in sei aree:
@@ -159,27 +160,27 @@ Timer & HTML e JavaScript & Guida di cottura nel browser\\\bottomrule
 \end{tabular}\caption{Tecnologie della versione finale.}\end{table}
 
 \section{Scostamenti dal progetto}\label{sec:scost}
-La Tabella~\ref{tab:sc} confronta i documenti consegnati con il codice. Il processo unico riduce il codice da mantenere e l'assenza di registrazione evita di raccogliere matricole ed e-mail, in linea con RNF-9. La differenza sui prezzi incide invece sull'obiettivo del progetto ed è ripresa nelle conclusioni.
-\begin{small}
-\begin{longtable}{L{2.7cm}L{5.3cm}L{6.9cm}}
+La Tabella~\ref{tab:sc} confronta i documenti consegnati con il codice e indica il motivo di ogni differenza. Nel tempo disponibile abbiamo dato priorità ai requisiti della SRS e al percorso completo dell'utente, semplificando il resto. La differenza sui prezzi è l'unica imposta dall'esterno: incide sull'obiettivo del progetto ed è ripresa nelle conclusioni.
+\begin{footnotesize}
+\begin{longtable}{L{2.1cm}L{3.8cm}L{4.3cm}L{4.5cm}}
 \caption{Differenze tra documenti di progetto e versione realizzata.}\label{tab:sc}\\\toprule
-\textbf{Aspetto} & \textbf{Previsto} & \textbf{Realizzato}\\\midrule\endfirsthead
-\toprule\textbf{Aspetto} & \textbf{Previsto} & \textbf{Realizzato}\\\midrule\endhead
+\textbf{Aspetto} & \textbf{Previsto} & \textbf{Realizzato} & \textbf{Motivo}\\\midrule\endfirsthead
+\toprule\textbf{Aspetto} & \textbf{Previsto} & \textbf{Realizzato} & \textbf{Motivo}\\\midrule\endhead
 \bottomrule\endfoot
-Backend & FastAPI separato, endpoint \cod{POST /api/ricerca-ottimizzata} & Nessun backend: l'interfaccia richiama direttamente i moduli Python\\
-Client mobile & Flutter o React Native (stato dell'arte) & Sola web app, adattata allo smartphone\\
-Fonte dei prezzi & Listini locali dei supermercati di Bari & Google Shopping, perché i listini locali richiedono credenziali riservate; SQLite conserva gli ultimi risultati\\
-Distanza & Geopy, percorso pedonale & Nominatim e distanza in linea d'aria\\
-Ottimizzazione & Obiettivo combinato prezzo/distanza, con pesi e priorità scelti dall'utente & Punteggio che somma euro e chilometri, con tre priorità a scelta; provato con negozi fisici simulati\\
-Classifica ricette & Servizio AI & Formula di punteggio calcolata dal programma; Gemini è una funzione separata\\
-Modello AI & Addestrato su un dataset di ricette e prodotti & TF-IDF costruito su un vocabolario di sinonimi, usato con le schede Open Food Facts; i prezzi sono filtrati con regole\\
-Utenti & \cod{Ospite} e \cod{StudentePoliba}, con matricola ed e-mail & Nessuna registrazione, preferenze valide per la sessione\\
-Struttura del codice & Classi del diagramma UML & Moduli con funzioni e dizionari\\
-Prodotto esaurito (UC9) & Sostituzione automatica & Avviso con gli ingredienti senza offerte\\
-Presentazione & Podio Oro, Argento, Bronzo & Soluzioni Comoda, Bilanciata, Economica, come nella SRS\\
-Open Food Facts & Marche, valori nutrizionali, codici a barre & Solo nome e marca\\
+Backend & FastAPI separato con API REST dedicata & Nessun backend: l'interfaccia richiama direttamente i moduli Python & Con una sola app web un secondo programma aggiungeva codice senza nuove funzioni\\[2pt]
+Client mobile & Flutter o React Native (stato dell'arte) & Sola web app, adattata allo smartphone & La SRS richiede una web app usabile anche da smartphone\\[2pt]
+Fonte dei prezzi & Listini locali dei supermercati di Bari & Google Shopping; SQLite conserva gli ultimi risultati & I listini locali richiedono accordi e credenziali riservate\\[2pt]
+Distanza & Geopy, percorso pedonale & Nominatim e distanza in linea d'aria & Nominatim fornisce solo coordinate: per i percorsi serve un altro servizio\\[2pt]
+Ottimizzazione & Obiettivo prezzo/distanza con pesi e priorità scelti dall'utente & Punteggio con euro e chilometri e tre priorità; provato con negozi fisici simulati & Tre scelte sono più comprensibili di un peso numerico\\[2pt]
+Classifica ricette & Servizio AI & Formula di punteggio; Gemini è una funzione separata & La formula è veloce, ripetibile e spiegabile\\[2pt]
+Modello AI & Addestrato su un dataset di ricette e prodotti & TF-IDF su un vocabolario di sinonimi, usato con Open Food Facts; i prezzi sono filtrati con regole & Mancava un insieme di esempi etichettati; sui prezzi le regole evitano errori del modello, come il tonno scambiato per olio\\[2pt]
+Utenti & \cod{Ospite} e \cod{StudentePoliba}, con matricola ed e-mail & Nessuna registrazione, preferenze valide per la sessione & Non si raccolgono dati personali, in linea con RNF-9\\[2pt]
+Struttura del codice & Classi del diagramma UML & Moduli con funzioni e dizionari & Più semplice per un prototipo di queste dimensioni\\[2pt]
+Prodotto esaurito (UC9) & Sostituzione automatica & Avviso con gli ingredienti senza offerte & Servono dati sui prodotti equivalenti; un cambio errato può introdurre un allergene\\[2pt]
+Presentazione & Podio Oro, Argento, Bronzo & Soluzioni Comoda, Bilanciata, Economica & Sono i nomi della SRS e descrivono la scelta\\[2pt]
+Open Food Facts & Marche, valori nutrizionali, codici a barre & Solo nome e marca & Gli altri dati non servono a scegliere ricette e prezzi\\[2pt]
 \end{longtable}
-\end{small}
+\end{footnotesize}
 
 \chapter{Implementazione}
 \section{Flusso dell'utente}
