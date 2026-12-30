@@ -255,9 +255,7 @@ elif page == 5:
         st.caption("Tempi indicativi: segui quelli sulla confezione. Cambiando passo il timer si azzera.")
         st.iframe(html_guida(RICETTE[r]["passi"]), height=330)
 elif page == 6:
-    st.header("Chef AI ✨")
-    with st.expander("Chiave Gemini (se non è nei Secrets)"):
-        g_in = st.text_input("Gemini", type="password")
+        gem = segreto("GEMINI_API_KEY")
     gem = g_in or segreto("GEMINI_API_KEY")
     q = st.text_input("Cosa ti va oggi?", placeholder="es. pasta veloce con zucchine")
     if st.button("Genera ricetta", type="primary", width="stretch"):
