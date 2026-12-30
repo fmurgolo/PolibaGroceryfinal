@@ -73,7 +73,7 @@ App di ricette (es. GialloZafferano) & \si & \no & \no & \no\\
 Aggregatori di volantini (es. DoveConviene) & \no & \si & \si & \no\\
 Sistemi accademici & \no & \no & \si & \si\\\midrule
 \textbf{Obiettivo del progetto} & \si & \si & \si & \si\\
-\textbf{Versione realizzata} & \si & \si\ (online) & \pa & \pa\\\bottomrule
+\textbf{Versione realizzata} & \si & \si\ (online) & \pa & \si\\\bottomrule
 \end{tabular}
 \caption{Confronto dell'analisi iniziale, aggiornato con la versione effettivamente realizzata.}
 \end{table}
@@ -95,8 +95,8 @@ Lo sforzo è stato stimato con COCOMO~II \cite{cocomo}, seguendo l'impostazione 
 \[ PM = 2{,}94\cdot(1{,}0)^{1{,}0536}\cdot 0{,}828 \approx 2{,}43 \text{ mesi-persona} \approx 370 \text{ ore}, \]
 cioè circa 15 ore a settimana a testa. A 25~€/ora il valore del lavoro sarebbe di 9.234~€. I costi operativi erano stimati in 21,50~€ al mese (258~€ l'anno) tra hosting, database, servizio AI e dominio.
 
-\paragraph{Consuntivo dimensionale.} Il codice finale conta 791 righe Python, escluse righe vuote e commenti. Rispetto alle 1.000 previste, l'errore relativo è
-\[ MRE = \frac{|791-1000|}{791} \approx 26{,}4\%. \]
+\paragraph{Consuntivo dimensionale.} Il codice finale conta 858 righe Python, escluse righe vuote e commenti. Rispetto alle 1.000 previste, l'errore relativo è
+\[ MRE = \frac{|858-1000|}{858} \approx 16{,}6\%. \]
 La sovrastima si spiega soprattutto con la rinuncia a un backend separato. La stima dei costi operativi, inoltre, non comprendeva SerpAPI, introdotto in seguito: è un servizio commerciale con un limite di ricerche e va considerato in un uso continuativo.
 
 \section{Metodo di verifica}
@@ -107,7 +107,7 @@ Ogni requisito è stato confrontato con il codice e classificato come soddisfatt
 La SRS definisce 6 requisiti utente, 18 requisiti di sistema e 9 requisiti non funzionali, organizzati in sei aree:
 \begin{itemize}
 \item Area 1, profilo e dispensa: dieta, porzioni, tempo massimo, ingredienti già disponibili.
-\item Area 2, posizione e priorità: CAP, raggio a piedi da 200 a 2000 m, numero di negozi da 1 a 3.
+\item Area 2, posizione e priorità: CAP, raggio a piedi da 200 a 2000 m, priorità tra prezzo e distanza, numero di negozi da 1 a 3.
 \item Area 3, ricette: le cinque ricette più convenienti, con costo e tempo.
 \item Area 4, ingredienti e prezzi: lista netta, prodotto associato, prezzo unitario.
 \item Area 5, ottimizzazione: soluzioni Comoda, Bilanciata ed Economica.
@@ -159,7 +159,7 @@ Timer & HTML e JavaScript & Guida di cottura nel browser\\\bottomrule
 \end{tabular}\caption{Tecnologie della versione finale.}\end{table}
 
 \section{Scostamenti dal progetto}\label{sec:scost}
-La Tabella~\ref{tab:sc} confronta i documenti consegnati con il codice. Il processo unico riduce il codice da mantenere e l'assenza di registrazione evita di raccogliere matricole ed e-mail, in linea con RNF-9. Le differenze su prezzi e distanza incidono invece sull'obiettivo del progetto e sono riprese nelle conclusioni.
+La Tabella~\ref{tab:sc} confronta i documenti consegnati con il codice. Il processo unico riduce il codice da mantenere e l'assenza di registrazione evita di raccogliere matricole ed e-mail, in linea con RNF-9. La differenza sui prezzi incide invece sull'obiettivo del progetto ed è ripresa nelle conclusioni.
 \begin{small}
 \begin{longtable}{L{2.7cm}L{5.3cm}L{6.9cm}}
 \caption{Differenze tra documenti di progetto e versione realizzata.}\label{tab:sc}\\\toprule
@@ -170,10 +170,9 @@ Backend & FastAPI separato, endpoint \cod{POST /api/ricerca-ottimizzata} & Nessu
 Client mobile & Flutter o React Native (stato dell'arte) & Sola web app, adattata allo smartphone\\
 Fonte dei prezzi & Listini locali dei supermercati di Bari & Google Shopping, perché i listini locali richiedono credenziali riservate; SQLite conserva gli ultimi risultati\\
 Distanza & Geopy, percorso pedonale & Nominatim e distanza in linea d'aria\\
-Ottimizzazione & Obiettivo combinato prezzo/distanza, con pesi e priorità scelti dall'utente & Prezzo minimo con numero massimo di negozi; la distanza è solo un filtro. La priorità non è selezionabile\\
+Ottimizzazione & Obiettivo combinato prezzo/distanza, con pesi e priorità scelti dall'utente & Punteggio che somma euro e chilometri, con tre priorità a scelta; provato con negozi fisici simulati\\
 Classifica ricette & Servizio AI & Formula di punteggio calcolata dal programma; Gemini è una funzione separata\\
 Modello AI & Addestrato su un dataset di ricette e prodotti & TF-IDF costruito su un vocabolario di sinonimi, usato con le schede Open Food Facts; i prezzi sono filtrati con regole\\
-Dispensa & Ingredienti con quantità & Presente o assente\\
 Utenti & \cod{Ospite} e \cod{StudentePoliba}, con matricola ed e-mail & Nessuna registrazione, preferenze valide per la sessione\\
 Struttura del codice & Classi del diagramma UML & Moduli con funzioni e dizionari\\
 Prodotto esaurito (UC9) & Sostituzione automatica & Avviso con gli ingredienti senza offerte\\
@@ -189,13 +188,13 @@ L'interfaccia guida l'utente in cinque passi: preferenze, ingredienti, ricette, 
 \begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_pref.png}}\caption{Preferenze}\end{subfigure}\hfill
 \begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_ricette.png}}\caption{Classifica delle ricette}\end{subfigure}\\[4mm]
 \begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_spesa.png}}\caption{Lista della spesa e soluzioni}\end{subfigure}\hfill
-\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_timer.png}}\caption{Timer scaduto}\end{subfigure}
-\caption{Schermate dell'applicazione. La ricerca online è stata disattivata di proposito: i prezzi sono gli ultimi salvati e l'avviso giallo lo segnala.}\label{fig:ui}\end{figure}
+\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_cucina.png}}\caption{Passaggio con ingredienti e timer}\end{subfigure}
+\caption{Schermate dell'applicazione, con prezzi raccolti online il 30 dicembre 2026.}\label{fig:ui}\end{figure}
 
 \section{Selezione e ordinamento delle ricette}
 Il catalogo contiene 8 ricette costruite su 14 ingredienti di base. Il sistema esclude prima quelle incompatibili con dieta, allergeni e tempo. Il controllo considera anche la variante scelta: la pasta fresca all'uovo, per esempio, rende la ricetta non adatta a un vegano. Le ricette rimaste ricevono il punteggio
 \[ score(r)=w_1\,(1-\tilde C(r))+w_2\,pref(r)+w_3\,disp(r), \]
-dove $\tilde C$ è il costo normalizzato tra le candidate, $pref$ valuta categoria e tempo, $disp$ è la quota di ingredienti già in dispensa. I pesi predefiniti sono 0,5, 0,2 e 0,3; l'utente può modificarli e il sistema li normalizza. Vengono mostrate le prime cinque ricette.
+dove $\tilde C$ è il costo normalizzato tra le candidate, $pref$ valuta categoria e tempo, $disp$ è la quota di ingredienti già coperti dalla dispensa. I pesi predefiniti sono 0,5, 0,2 e 0,3; l'utente può modificarli e il sistema li normalizza. Vengono mostrate le prime cinque ricette.
 
 \section{Ricerca e filtraggio dei prezzi}
 Per ogni ingrediente il sistema interroga Google Shopping e applica tre controlli:
@@ -204,20 +203,26 @@ Per ogni ingrediente il sistema interroga Google Shopping e applica tre controll
 \item Controllo di pertinenza: il titolo deve contenere l'ingrediente e la variante. Un prodotto è scartato se il titolo indica prima un altro alimento: \q{biscotti al burro} non è burro, \q{farina integrale} non è pasta integrale.
 \item Scelta dell'offerta: per ogni venditore resta l'offerta con il minor prezzo unitario.
 \end{enumerate}
-Le offerte valide sono salvate in SQLite. Se la rete non risponde entro 5 secondi, il sistema usa gli ultimi prezzi salvati, ne mostra la data e sospende le ricerche online per 60 secondi, così un guasto non rallenta ogni ingrediente. Se non esiste alcun prezzo, il prodotto è segnalato come mancante: nessun prezzo viene inventato.
+Le offerte valide sono salvate in SQLite. Le ricerche dei diversi ingredienti partono insieme. Per quelle che non rispondono entro 5 secondi il sistema usa gli ultimi prezzi salvati e ne mostra la data; se falliscono tutte, sospende le ricerche online per 60 secondi. Se non esiste alcun prezzo, il prodotto è segnalato come mancante: nessun prezzo viene inventato.
 
 \section{Ottimizzazione della spesa}
-Le quantità sono sommate tra le ricette scelte e il costo considera confezioni intere:
+Le quantità sono sommate tra le ricette scelte e si sottrae ciò che l'utente ha in dispensa. Il costo considera confezioni intere:
 \[ costo(i,s)=p_{i,s}\cdot\left\lceil q_i/f_{i,s}\right\rceil, \]
-con $q_i$ quantità necessaria, $f_{i,s}$ formato e $p_{i,s}$ prezzo della confezione. La funzione \cod{combina} parte dal negozio più economico per ogni ingrediente; se i negozi superano il limite, enumera i gruppi ammessi:
+con $q_i$ quantità necessaria, $f_{i,s}$ formato e $p_{i,s}$ prezzo della confezione. La funzione \cod{combina} prova i gruppi con al massimo $N_{max}$ negozi e tiene quello con il punteggio minore:
+\[ punteggio = \text{euro della spesa} + \lambda\cdot\text{chilometri dei negozi visitati}. \]
+Il valore di $\lambda$ dipende dalla priorità scelta: 0 €/km per \q{Spendere meno}, 1 per \q{Compromesso}, 10 per \q{Camminare meno}. È la stessa idea della funzione obiettivo del primo documento, con un solo peso espresso in euro al chilometro.
 \begin{lstlisting}
-for gruppo in itertools.combinations(negozi, n_max):
-    if all(any(s in c for s in gruppo) for c in costi.values()):
-        a = {i: min((s for s in gruppo if s in c), key=c.get)
-             for i, c in costi.items()}
-        valide.append((tot(a), a))
+for gruppo in itertools.combinations(negozi, quanti):
+    ...  # ogni ingrediente nel negozio del gruppo dove costa meno
+    euro = sum(costi[ing][n] for ing, n in scelta.items())
+    strada = sum(km.get(n, 0) for n in set(scelta.values()))
+    punteggio = euro + euro_km * strada
+    if migliore is None or punteggio < migliore[0] - 1e-9:
+        migliore = (punteggio, scelta, euro)
 \end{lstlisting}
-Le tre soluzioni si ottengono con limite 1 (Comoda), 2 (Bilanciata) e 3 (Economica). La soluzione Comoda è quindi il negozio singolo più economico, non necessariamente il più vicino. Nell'esempio della Figura~\ref{fig:ui}, la pasta al pomodoro per due persone costa 8,07~€ in un solo negozio e 6,39~€ in due, con un risparmio di 1,68~€.
+Prima della ricerca vengono scartati i negozi che un altro batte su tutti i prodotti e sulla distanza: il risultato non cambia e i gruppi da provare diminuiscono. Un venditore senza distanza nota è trattato come il più lontano ammesso dal raggio, così a parità di prezzo si preferisce un negozio vicino.
+
+La soluzione Comoda usa un solo negozio e privilegia la vicinanza; la Bilanciata ne usa al massimo due con il compromesso; l'Economica cerca il prezzo minimo entro il limite scelto dall'utente. Per ognuna si possono aprire negozi, prodotti, prezzi e prodotti non trovati. Nell'esempio della Figura~\ref{fig:ui}, la pasta al pomodoro per due persone costa 8,07~€ in un solo negozio e 6,39~€ in due, con un risparmio di 1,68~€.
 
 \section{Componenti di intelligenza artificiale}
 \paragraph{Abbinamento.} \cod{ai\_matcher.py} rappresenta i 14 ingredienti, arricchiti con sinonimi, come vettori TF-IDF su sequenze da 3 a 5 caratteri. Questa scelta tollera plurali e piccole differenze di scrittura. Il prodotto è assegnato all'ingrediente più simile, oppure a nessuno se la similarità è inferiore a 0,08 o se compare una parola esclusa.
@@ -226,7 +231,10 @@ Le tre soluzioni si ottengono con limite 1 (Comoda), 2 (Bilanciata) e 3 (Economi
 Le prove dal vivo hanno portato a due correzioni. In una richiesta il servizio non ha risposto per oltre 90 secondi: ora l'applicazione interroga un modello veloce per al massimo 12 secondi e, se non risponde, un modello di riserva per al massimo 20, poi mostra un errore. In un'altra prova Gemini ha proposto parmigiano nonostante il vincolo sul lattosio: ora il programma ricontrolla dieta e allergeni sugli ingredienti che conosce e avvisa l'utente se non sono rispettati.
 
 \section{Guida di cottura}
-Ogni passaggio mostra istruzione e durata; se non richiede un tempo, i comandi del timer sono nascosti. Il timer gira interamente nel browser e calcola il tempo residuo dall'orario di fine, evitando di accumulare ritardi. Alla scadenza cambia colore ed emette un segnale acustico.
+Ogni passaggio mostra istruzione, durata e ingredienti nominati nel testo con le quantità; se non richiede un tempo, i comandi del timer sono nascosti. Il timer gira interamente nel browser e calcola il tempo residuo dall'orario di fine, evitando di accumulare ritardi. Alla scadenza cambia colore ed emette un segnale acustico.
+
+\section{Sicurezza}
+Le chiavi API sono in un file escluso da Git; un controllo su tutta la storia del repository conferma che non vi sono mai comparse. I testi che arrivano dall'esterno, cioè venditori, titoli delle offerte e ricette di Gemini, sono ripuliti prima di essere mostrati, così non possono inserire collegamenti, immagini o codice nella pagina. Le query al database usano parametri, i collegamenti sono accettati solo se iniziano con \cod{http} o \cod{https} e i dettagli tecnici degli errori non sono mostrati all'utente. L'applicazione non ha accesso con password né limiti di utilizzo per utente: per una pubblicazione online andrebbero aggiunti.
 
 \chapter{Validazione}\label{cap:val}
 \section{Prove eseguite}
@@ -238,15 +246,19 @@ Formati e pertinenza & 64 casi costruiti appositamente & 64 su 64 corretti\\
 Schermate & Esecuzione automatica delle 8 schermate, prezzi simulati & Nessun errore\\
 Filtro vegano & Pasta comune e pasta all'uovo & Ricetta esclusa solo con l'uovo\\
 Negozi fisici & Offerte simulate di Famila, Conad e MD con raggio variabile & A 200 m nessuno, a 800 e 1.200 m solo Famila, a 2.000 m tutti e tre\\
+Priorità e distanza & Stesse offerte simulate, tre priorità & \q{Spendere meno} sceglie il totale minore, \q{Camminare meno} il negozio più vicino\\
+Calcolo dei negozi & 4.000 casi casuali confrontati con un calcolo esaustivo & Nessuna differenza\\
+Dispensa & 180 g di pasta necessari, 100 g o più in casa & Acquistata solo la parte mancante\\
 Rete assente & Ricerca online disattivata & Prezzi salvati, con avviso e data\\
-Tempo di calcolo & 50 classifiche con prezzi salvati & Mediana 0,06 s; 95\textsuperscript{o} percentile 0,20 s; massimo 0,25 s\\
+Tempo di calcolo & 50 classifiche con prezzi salvati & Mediana 0,05 s; 95\textsuperscript{o} percentile 0,07 s; massimo 0,11 s\\
 Timer & Chrome: avvio, pausa, reset, scadenza e passaggi senza durata di tutte le ricette & Corretto; segnale visivo e audio attivati\\
-Servizi reali & Percorso completo con SerpAPI e Gemini & Completato; prima classifica in 5,8 s, ricetta dello Chef AI in 8,4 s\\
+Servizi reali & Percorso completo con SerpAPI e Gemini & Completato; prima classifica in 5,6 s, ricetta dello Chef AI tra 6 e 11 s\\
+Dati esterni ostili & Venditori, titoli e ricette con collegamenti, script e codice SQL & Resi innocui; nessun problema dall'analisi statica (Bandit)\\
 Ricetta AI non conforme & Ingredienti vietati simulati & Avviso mostrato\\
 Impaginazione & Chrome a 900 e 390 pixel di larghezza & Nessuno scorrimento orizzontale\\\bottomrule
 \end{tabular}\caption{Sintesi delle prove.}\end{table}
 
-Il tempo di calcolo non comprende la rete. Alla prima ricerca servono fino a 14 interrogazioni in sequenza, una per ingrediente: nella prova dal vivo la classifica è comparsa dopo 5,8 secondi, oltre i 3 previsti. Le ricerche successive degli stessi prodotti usano i risultati in memoria e restano sotto i 2 secondi.
+Il tempo di calcolo non comprende la rete. Alla prima ricerca servono fino a 14 interrogazioni, una per ingrediente. Nella prova dal vivo 13 hanno richiesto a SerpAPI da 0,6 a 2,3 secondi, mentre una ha superato il limite di 5 secondi ed è stata sostituita dai prezzi salvati: la classifica è comparsa dopo 5,6 secondi, oltre i 3 previsti. Le ricerche successive degli stessi prodotti usano i risultati in memoria e restano sotto i 2 secondi. Anche Gemini ha tempi variabili: in una delle prove non ha risposto e l'applicazione ha mostrato il messaggio di errore.
 
 \begin{figure}[h]\centering
 \fbox{\includegraphics[width=0.26\textwidth]{mob_ricette.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_spesa.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_cucina.png}}
@@ -268,7 +280,7 @@ La terza riga mostra il limite principale: alimenti come zucchine, pancetta o yo
 \section{Analisi dei prezzi reali}
 Abbiamo esaminato le 322 offerte raccolte online dall'applicazione in 24 ricerche tra il 29 e il 30 dicembre. Provengono da 181 venditori diversi, ma nessuna da Famila, Conad o MD. Di conseguenza, con i dati raccolti il filtro sul raggio non esclude alcun negozio e la distanza risulta non disponibile. Alcune offerte provengono da venditori online di altre città o Paesi, e le spese di spedizione non sono considerate.
 
-Questo risultato dipende dalla fonte dei dati. Il codice riconosce già le tre insegne e ne calcola la distanza: dal CAP 70125 risultano 618 m per Famila, circa 1,3 km per Conad e 1,7 km per MD, in linea d'aria. Con offerte simulate dei tre negozi, l'applicazione li mostra e li filtra in base al raggio, con indirizzo e distanza. Non abbiamo inserito a mano i prezzi dei volantini, perché sarebbero scaduti in pochi giorni senza potersi aggiornare.
+Questo risultato dipende dalla fonte dei dati. Il codice riconosce già le tre insegne e ne calcola la distanza: dal CAP 70125 risultano 618 m per Famila, circa 1,3 km per Conad e 1,7 km per MD, in linea d'aria. Con offerte simulate dei tre negozi, l'applicazione li mostra con indirizzo e distanza, li filtra in base al raggio e tiene conto della strada nella scelta. Non abbiamo inserito a mano i prezzi dei volantini, perché sarebbero scaduti in pochi giorni senza potersi aggiornare.
 
 Resta qualche errore di lettura dei formati, per esempio \q{tipo 00,1 kg} interpretato come 100 g.
 
@@ -276,7 +288,7 @@ Resta qualche errore di lettura dei formati, per esempio \q{tipo 00,1 kg} interp
 La prova di usabilità con 10 studenti prevista da RNF-2 non è stata svolta. Il requisito chiede di arrivare alla lista della spesa ottimizzata tra i supermercati vicini; senza i loro prezzi, la prova non avrebbe misurato l'uso reale dell'applicazione. È quindi rinviata a quando saranno disponibili i listini locali.
 
 \section{Conformità ai requisiti}
-Dei 18 requisiti di sistema, 7 sono soddisfatti e 11 lo sono parzialmente.
+Dei 18 requisiti di sistema, 14 sono soddisfatti e 4 lo sono parzialmente. RS-2.3, RS-5.1 e RS-5.2 sono realizzati, ma la parte sulla distanza è stata provata solo con negozi fisici simulati.
 \begin{small}
 \begin{longtable}{L{1.5cm}L{4.1cm}L{2.1cm}L{7cm}}
 \caption{Conformità ai requisiti della SRS.}\\\toprule
@@ -285,23 +297,23 @@ Dei 18 requisiti di sistema, 7 sono soddisfatti e 11 lo sono parzialmente.
 \bottomrule\endfoot
 RS-1.1 & Vincoli alimentari & Soddisfatto & Anche uova e pesce\\
 RS-1.2 & Porzioni e tempo & Soddisfatto & Da 1 a 12 porzioni, da 15 a 60 minuti\\
-RS-1.3 & Dispensa con quantità & Parziale & Quantità non gestite\\
+RS-1.3 & Dispensa con quantità & Soddisfatto & Si compra solo la parte mancante\\
 RS-2.1 & CAP con controllo & Soddisfatto & Verificato il formato a 5 cifre, non l'esistenza\\
 RS-2.2 & Raggio da 200 a 2000 m & Parziale & Solo per i tre negozi mappati\\
-RS-2.3 & Priorità e numero di negozi & Parziale & Priorità prezzo/distanza assente\\
-RS-3.1 & Classifica con servizio AI & Parziale & Classifica calcolata con formula\\
+RS-2.3 & Priorità e numero di negozi & Soddisfatto & Tre priorità, da 1 a 3 negozi\\
+RS-3.1 & Classifica con servizio AI & Parziale & Scelta motivata: la formula è più rapida e spiegabile\\
 RS-3.2 & Prime 5 ricette & Soddisfatto & Con costo e tempo\\
 RS-3.3 & Scelta di più ricette & Soddisfatto & \\
-RS-4.1 & Lista netta degli ingredienti & Parziale & Somme corrette, dispensa senza quantità\\
+RS-4.1 & Lista netta degli ingredienti & Soddisfatto & Quantità sommate e dispensa sottratta\\
 RS-4.2 & Associazione con modello AI & Parziale & Per i prezzi si usano regole\\
-RS-4.3 & Prezzo e disponibilità per negozio & Parziale & Prezzi online; indisponibilità segnalata solo se manca ovunque\\
-RS-5.1 & Costo e distanza & Parziale & La distanza non entra nell'obiettivo\\
-RS-5.2 & Tre alternative & Parziale & Comoda non considera la vicinanza; Economica usa sempre fino a 3 negozi\\
-RS-5.3 & Dettaglio di ogni opzione & Parziale & Dettaglio completo solo per la soluzione principale\\
+RS-4.3 & Prezzo e disponibilità per negozio & Parziale & Prodotti mancanti segnalati per negozio, ma prezzi solo online\\
+RS-5.1 & Costo e distanza & Soddisfatto & Punteggio con euro e chilometri\\
+RS-5.2 & Tre alternative & Soddisfatto & Comoda, Bilanciata, Economica\\
+RS-5.3 & Dettaglio di ogni opzione & Soddisfatto & Negozi, prodotti, prezzi, distanza se nota e risparmio\\
 RS-5.4 & Articoli mancanti & Soddisfatto & Suggerisce di ampliare il raggio\\
-RS-6.1 & Passaggi e ingredienti & Parziale & Ingredienti indicati per ricetta, non per passaggio\\
+RS-6.1 & Passaggi e ingredienti & Soddisfatto & Ingredienti nominati in ogni passaggio, con quantità\\
 RS-6.2 & Timer & Soddisfatto & \\\midrule
-RNF-1 & Risposta entro 3 s & Parziale & Rispettato con prezzi già in memoria; 5,8 s alla prima ricerca\\
+RNF-1 & Risposta entro 3 s & Parziale & Rispettato con prezzi già in memoria; 5,6 s alla prima ricerca\\
 RNF-2 & Usabilità, 10 studenti & Non verificato & Prova rinviata alla disponibilità dei listini locali\\
 RNF-3 & Continuità del servizio & Parziale & Ripiego verificato; disponibilità del 99\% non misurata\\
 RNF-4 & Computer e smartphone & Soddisfatto & Provato su Chrome\\
@@ -316,15 +328,15 @@ RNF-9 & Privacy & Soddisfatto & Nessun dato anagrafico; preferenze non salvate s
 \chapter{Conclusioni e sviluppi futuri}
 Poliba Grocery Assistant accompagna lo studente dalla scelta della ricetta alla cottura in un unico percorso. Le parti più solide sono il filtro delle ricette, il calcolo della spesa su più negozi, la continuità in assenza di rete e la guida con timer. Usare prezzi reali, senza inventarne quando mancano, rende il costo mostrato verificabile dall'utente.
 
-L'obiettivo più ambizioso, il confronto tra i supermercati raggiungibili a piedi dal Campus, è invece raggiunto solo in parte. L'applicazione sa già riconoscere, filtrare e confrontare i negozi fisici, ma i loro listini richiedono chiavi API riservate che un prototipo non ha. Per questo la versione attuale mostra venditori online e non è ancora stata provata dagli studenti.
+L'obiettivo più ambizioso, il confronto tra i supermercati raggiungibili a piedi dal Campus, è invece raggiunto solo in parte. L'applicazione sa già riconoscere i negozi fisici, filtrarli e bilanciare prezzo e distanza, ma i loro listini richiedono chiavi API riservate che un prototipo non ha. Per questo la versione attuale mostra venditori online e non è ancora stata provata dagli studenti.
 
 Gli sviluppi futuri, in ordine di priorità, sono:
 \begin{enumerate}
 \item Prezzi dei supermercati fisici: un contratto con il gestore di CosiComodo permetterebbe di ottenere le chiavi per i listini di Famila e Dok, sempre aggiornati. Andrà scritto il modulo che interroga il nuovo servizio; il resto dell'applicazione può restare in gran parte invariato. Conad e MD non fanno parte di CosiComodo e richiedono accordi separati.
-\item Distanza nell'ottimizzazione: percorsi pedonali reali e priorità prezzo/distanza scelta dall'utente.
-\item Prestazioni: ricerche in parallelo, aggiornamento periodico dei prezzi e tempi di risposta più brevi per lo Chef AI.
+\item Distanza: percorsi pedonali reali al posto della linea d'aria.
+\item Prestazioni: aggiornamento periodico dei prezzi e tempi di risposta più brevi per lo Chef AI.
 \item Abbinamento: un insieme annotato a mano che comprenda prodotti estranei, una tecnica che consideri il significato delle parole e uso del modello anche nella scelta dei prezzi.
-\item Dispensa e catalogo: quantità disponibili, più ricette, sostituzione dei prodotti mancanti.
+\item Catalogo: più ricette, sostituzione dei prodotti mancanti.
 \item Prova con gli utenti: una volta collegati i listini locali, misura del tempo di completamento con 10 studenti, come previsto da RNF-2.
 \end{enumerate}
 
