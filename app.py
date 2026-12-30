@@ -274,9 +274,12 @@ elif page == 6:
             try:
                 with st.spinner("Lo chef sta pensando…"):
                     S.ricetta_ai = r = sv.genera_ricetta_ai(gem, q, dispensa, S.p_veg, S.p_evita, S.p_tempo, S.p_vegana)
-            except Exception as e: st.error(f"Errore servizio esterno: {type(e).__name__}")
+            except Exception as e: st.error(f"Lo Chef AI non risponde in questo momento. Riprova tra poco. ({type(e).__name__})")
     if r := S.get("ricetta_ai"):
         st.subheader(r["nome"]); st.write(r.get("descrizione", ""))
+        vietati = set(S.p_evita) | (db.NON_VEGANI if S.p_vegana else set())
+        conflitti = db.allergeni(r["ingredienti"], scelte_var) & vietati
+        if conflitti: st.error(f"Attenzione: la ricetta non rispetta le tue preferenze ({', '.join(sorted(conflitti))}). Generane un'altra.")
         st.caption("Ricetta generata da AI: controlla gli allergeni. Quantità stimate (80 g, 100 ml o 1 pezzo a porzione).")
         d = {i: S.p_porz * {"g":80,"ml":100,"pz":1}[INFO.get(i, ("","g"))[1]] for i in r["ingredienti"] if i not in dispensa}
         spesa(d, "ai")

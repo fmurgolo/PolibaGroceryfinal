@@ -73,9 +73,35 @@ def query_google_shopping(prodotto: str, _serpapi_key: str) -> list[dict]:
     return out
 
 
+# (modello, attesa massima in secondi): il secondo è la riserva se il primo non risponde
+MODELLI_GEMINI = (("gemini-3.5-flash-lite", 12), ("gemini-3.5-flash", 20))
+
+
+def _chiedi_gemini(client, prompt: str):
+    """Prova i modelli in ordine, con un solo tentativo e un tempo massimo ciascuno."""
+    for n, (modello, attesa) in enumerate(MODELLI_GEMINI):
+        try:
+            return client.models.generate_content(
+                model=modello,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.6,
+                    thinking_config=types.ThinkingConfig(thinking_level="minimal"),
+                    http_options=types.HttpOptions(
+                        timeout=attesa * 1000,
+                        retry_options=types.HttpRetryOptions(attempts=1),
+                    ),
+                ),
+            )
+        except Exception:
+            if n == len(MODELLI_GEMINI) - 1:
+                raise
+
+
 def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str], solo_veg: bool,
                       allergeni_evitati: list[str], tempo_max: int, vegana: bool = False) -> dict:
-    """Chiama Google Gemini (gemini-3.5-flash) per generare una ricetta da prompt libero."""
+    """Chiama Google Gemini per generare una ricetta da prompt libero."""
     richiesta_pulita = re.sub(r"[\x00-\x1f\x7f]+", " ", richiesta_utente or "").strip()
     richiesta_pulita = richiesta_pulita.replace("<", " ").replace(">", " ")[:300]
     if not richiesta_pulita:
@@ -98,6 +124,7 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
 3. Solo vegetariana: {"Sì" if solo_veg else "No"}.
        Solo vegana: {"Sì" if vegana else "No"}.
 4. Allergeni da evitare assolutamente: {allergeni_evitati if allergeni_evitati else "nessuno"}.
+       "lattosio" esclude latte, burro, panna, yogurt e tutti i formaggi, parmigiano compreso; "glutine" esclude pasta, pane e farina di grano.
 5. Ingredienti già presenti in dispensa (cerca di sfruttarli): {sorted(dispensa)}.
 6. Per ogni passaggio indica "sec" in secondi per il timer (0 se non serve timer, es. 600 per 10 minuti).
 
@@ -115,14 +142,7 @@ def genera_ricetta_ai(gemini_key: str, richiesta_utente: str, dispensa: set[str]
     }}
     """
 
-    risposta = client.models.generate_content(
-        model="gemini-3.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.6,
-        ),
-    )
+    risposta = _chiedi_gemini(client, prompt)
     if not getattr(risposta, "text", None):
         raise ValueError("Risposta vuota da Gemini")
     dati = json.loads(risposta.text)
