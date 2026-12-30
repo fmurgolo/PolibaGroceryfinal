@@ -2,7 +2,7 @@
 \usepackage{fontspec}
 \usepackage[italian]{babel}
 \usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,booktabs,longtable,array,graphicx,xcolor,enumitem,titlesec,caption,subcaption,listings,tikz,microtype,needspace}
+\usepackage{amsmath,booktabs,longtable,array,graphicx,xcolor,enumitem,titlesec,caption,subcaption,listings,tikz,microtype,needspace,float,placeins}
 \usetikzlibrary{positioning,arrows.meta,fit}
 \definecolor{blu}{HTML}{002B49}\definecolor{oro}{HTML}{C59B27}
 \usepackage[hidelinks,pdftitle={Poliba Grocery Assistant - Relazione finale},pdfauthor={Elena Maldera, Francesco Murgolo}]{hyperref}
@@ -85,10 +85,11 @@ L'analisi di fattibilità ha individuato tre punti vendita di riferimento: Famil
 \section{Processo di lavoro}
 Il lavoro è stato pianificato su 12 settimane, da ottobre a dicembre 2026, in quattro fasi (Figura~\ref{fig:gantt}): fattibilità, stato dell'arte e requisiti; pianificazione e design UML; sviluppo; test e chiusura. Un primo prototipo in Streamlit, collegato a Open Food Facts, è servito a ridurre i rischi tecnici prima di scrivere i requisiti. Le consegne intermedie sono state lo stato dell'arte (8 novembre), la SRS (18 novembre), Gantt e costi (29 novembre) e i diagrammi UML (13 dicembre).
 
-\begin{figure}[h]\centering\includegraphics[width=0.88\textwidth]{gantt.pdf}
-\caption{Diagramma di Gantt del 29 novembre 2026. In azzurro le attività allora svolte, in oro quelle previste.}\label{fig:gantt}\end{figure}
-
 Il codice della versione finale è gestito con Git in un repository condiviso su GitHub (\url{https://github.com/fmurgolo/PolibaGroceryfinal}), con una revisione integrata tramite branch e \emph{pull request}. File con chiavi API, database locale e ambiente virtuale sono esclusi dal versionamento.
+
+\begin{figure}[!ht]\centering\includegraphics[width=0.88\textwidth]{gantt.pdf}
+\caption{Diagramma di Gantt del 29 novembre 2026. In azzurro le attività allora svolte, in oro quelle previste.}\label{fig:gantt}\end{figure}
+\FloatBarrier
 
 \section{Stima dei costi}
 Lo sforzo è stato stimato con COCOMO~II \cite{cocomo}, seguendo l'impostazione di Sommerville \cite{sommerville}. Con una dimensione prevista di 1,0~KSLOC, esponente $E=1{,}0536$ e prodotto dei moltiplicatori pari a $0{,}828$:
@@ -185,11 +186,11 @@ Open Food Facts & Marche, valori nutrizionali, codici a barre & Solo nome e marc
 \chapter{Implementazione}
 \section{Flusso dell'utente}
 L'interfaccia guida l'utente in cinque passi: preferenze, ingredienti, ricette, spesa e cucina. Due schermate aggiuntive offrono la generazione di ricette con lo Chef AI e il confronto di un singolo prodotto (Figura~\ref{fig:ui}).
-\begin{figure}[!htbp]\centering
-\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_pref.png}}\caption{Preferenze}\end{subfigure}\hfill
-\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_ricette.png}}\caption{Classifica delle ricette}\end{subfigure}\\[4mm]
-\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_spesa.png}}\caption{Lista della spesa e soluzioni}\end{subfigure}\hfill
-\begin{subfigure}{0.48\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_cucina.png}}\caption{Passaggio con ingredienti e timer}\end{subfigure}
+\begin{figure}[H]\centering
+\begin{subfigure}{0.37\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_pref.png}}\caption{Preferenze}\end{subfigure}\hspace{8mm}
+\begin{subfigure}{0.37\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_ricette.png}}\caption{Classifica delle ricette}\end{subfigure}\\[2mm]
+\begin{subfigure}{0.37\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_spesa.png}}\caption{Lista della spesa e soluzioni}\end{subfigure}\hspace{8mm}
+\begin{subfigure}{0.37\textwidth}\centering\fbox{\includegraphics[width=\linewidth]{desk_cucina.png}}\caption{Passaggio con ingredienti e timer}\end{subfigure}
 \caption{Schermate dell'applicazione, con prezzi raccolti online il 30 dicembre 2026.}\label{fig:ui}\end{figure}
 
 \section{Selezione e ordinamento delle ricette}
@@ -237,10 +238,11 @@ Ogni passaggio mostra istruzione, durata e ingredienti nominati nel testo con le
 \section{Sicurezza}
 Le chiavi API sono in un file escluso da Git; un controllo su tutta la storia del repository conferma che non vi sono mai comparse. I testi che arrivano dall'esterno, cioè venditori, titoli delle offerte e ricette di Gemini, sono ripuliti prima di essere mostrati, così non possono inserire collegamenti, immagini o codice nella pagina. Le query al database usano parametri, i collegamenti sono accettati solo se iniziano con \cod{http} o \cod{https} e i dettagli tecnici degli errori non sono mostrati all'utente. L'applicazione non ha accesso con password né limiti di utilizzo per utente: per una pubblicazione online andrebbero aggiunti.
 
+\clearpage
 \chapter{Validazione}\label{cap:val}
 \section{Prove eseguite}
 Le prove sono state svolte il 30 dicembre 2026 sulla versione finale del codice.
-\begin{table}[h]\centering\small
+\begin{table}[H]\centering\small
 \begin{tabular}{L{4.1cm}L{5.4cm}L{5cm}}\toprule
 \textbf{Prova} & \textbf{Modalità} & \textbf{Esito}\\\midrule
 Formati e pertinenza & 64 casi costruiti appositamente & 64 su 64 corretti\\
@@ -261,13 +263,13 @@ Impaginazione & Chrome a 900 e 390 pixel di larghezza & Nessuno scorrimento oriz
 
 Il tempo di calcolo non comprende la rete. Alla prima ricerca servono fino a 14 interrogazioni, una per ingrediente. Nella prova dal vivo 13 hanno richiesto a SerpAPI da 0,6 a 2,3 secondi, mentre una ha superato il limite di 5 secondi ed è stata sostituita dai prezzi salvati: la classifica è comparsa dopo 5,6 secondi, oltre i 3 previsti. Le ricerche successive degli stessi prodotti usano i risultati in memoria e restano sotto i 2 secondi. Anche Gemini ha tempi variabili: in una delle prove non ha risposto e l'applicazione ha mostrato il messaggio di errore.
 
-\begin{figure}[h]\centering
-\fbox{\includegraphics[width=0.26\textwidth]{mob_ricette.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_spesa.png}}\hspace{5mm}\fbox{\includegraphics[width=0.26\textwidth]{mob_cucina.png}}
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.21\textwidth]{mob_ricette.png}}\hspace{5mm}\fbox{\includegraphics[width=0.21\textwidth]{mob_spesa.png}}\hspace{5mm}\fbox{\includegraphics[width=0.21\textwidth]{mob_cucina.png}}
 \caption{Visualizzazione su schermo da smartphone (390 pixel).}\end{figure}
 
 \section{Accuratezza dell'abbinamento}
 La Tabella~\ref{tab:acc} riporta i risultati su tre insiemi di prova.
-\begin{table}[!ht]\centering\small
+\begin{table}[H]\centering\small
 \begin{tabular}{L{7.6cm}rr}\toprule
 \textbf{Insieme di prova} & \textbf{Corretti} & \textbf{Accuratezza}\\\midrule
 Esempi preparati (\cod{test\_matching.csv}) & 30 / 30 & 100\%\\
